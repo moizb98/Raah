@@ -6,20 +6,23 @@ OUT=emulator-results
 mkdir -p "$OUT"
 FAILS=0
 
-pass() { echo "PASS $1"; echo "::notice::PASS $1"; }
-fail() { echo "FAIL $1"; echo "::error::FAIL $1"; FAILS=$((FAILS + 1)); }
+# One summary message at the end: GitHub shows only the first 10 messages of each kind.
+SUMMARY=""
+note() { echo "$1"; SUMMARY="$SUMMARY$1%0A"; }
+pass() { note "PASS $1"; }
+fail() { note "FAIL $1"; FAILS=$((FAILS + 1)); }
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
 ui() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb exec-out cat /sdcard/ui.xml; }
 # Tap the button with this text, scrolling down until it is found.
 tap() {
   local label="$1" b n
-  for n in $(seq 1 40); do
+  for n in $(seq 1 25); do
     b=$(ui | grep -oE "text=\"$label\"[^>]*bounds=\"\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]\"" | head -1 | grep -oE '[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+' | tr '][' ',,' | tr -s ',')
     if [ -n "$b" ]; then
       IFS=, read -r x1 y1 x2 y2 <<< "$b"
       if [ $((y2 - y1)) -ge 40 ]; then adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2)); sleep 1; return 0; fi
     fi
-    adb shell input swipe 640 560 640 330 250; sleep 0.4
+    adb shell input swipe 640 640 640 240 700
   done
   fail "button not found: $label"; return 1
 }
@@ -83,7 +86,7 @@ expect "report file is complete" "END OF REPORT" "$(cat "$OUT/report.txt")"
 tap "Next"; shot 05-photo-page-2
 
 MEM=$(adb shell dumpsys meminfo $PKG | grep -m1 -E "TOTAL" | grep -oE '[0-9]+' | head -1)
-echo "::notice::Memory in use ${MEM} KB (limit 150000)"
+note "Memory in use ${MEM} KB (limit 150000)"
 if [ "${MEM:-999999}" -lt 150000 ]; then pass "memory under 150 MB"; else fail "memory under 150 MB"; fi
 
 adb uninstall $PKG >/dev/null; sleep 4
@@ -92,7 +95,11 @@ if [ "$HOME_BEFORE" = "$HOME_AFTER" ]; then pass "uninstalling restores the orig
 
 adb logcat -d > "$OUT/logcat.txt"
 if grep -A6 "FATAL EXCEPTION" "$OUT/logcat.txt" | grep -q "$PKG"; then
-  fail "the app crashed"; grep -A8 "FATAL EXCEPTION" "$OUT/logcat.txt" | head -20 | sed 's/^/::error::/'
+  fail "the app crashed"; grep -A8 "FATAL EXCEPTION" "$OUT/logcat.txt" | head -20 | tee "$OUT/crash.txt"; note "$(tr '\n' '~' < "$OUT/crash.txt")"
 else pass "no crashes"; fi
-echo "Failures: $FAILS"
+echo "::notice title=Emulator results::${SUMMARY}Failures: $FAILS"
+# The report itself, in parts, so that it can be read on the GitHub page without downloading.
+split -b 3000 -d "$OUT/report.txt" "$OUT/part-"
+for f in "$OUT"/part-0[0-3]; do [ -f "$f" ] && echo "::notice title=Report $(basename "$f")::$(sed 's/%/%25/g' "$f" | tr -d '\r' | awk '{printf "%s%%0A", $0}')"; done
+rm -f "$OUT"/part-*
 exit $((FAILS > 0))

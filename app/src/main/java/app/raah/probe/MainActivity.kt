@@ -49,7 +49,7 @@ class MainActivity : Activity() {
             MusicProbe.rememberBest(this@MainActivity)
             watchLights()
             refresh()
-            handler.postDelayed(this, 1000)
+            handler.postDelayed(this, REFRESH_MS)
         }
     }
 
@@ -584,6 +584,7 @@ class MainActivity : Activity() {
     }
 
     private companion object {
+        const val REFRESH_MS = 2000L
         const val REQUEST_GPS = 1
         const val REQUEST_ROLE = 2
         const val REQUEST_EXPORT = 3
