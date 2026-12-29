@@ -1,0 +1,11 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+# Signing keys must never be committed (this repository is public)
+*.jks
+*.keystore
+*.p12
+*signing-secrets*
