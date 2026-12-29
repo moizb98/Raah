@@ -12,6 +12,7 @@ import android.content.IntentFilter
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 
 /** Test 3: which events arrive when the key is turned, and when. */
 class BootReceiver : BroadcastReceiver() {
@@ -44,8 +45,16 @@ class StartupService : Service() {
             // Sticky battery state is delivered immediately and says nothing about the key.
             if (isInitialStickyBroadcast) return
             Store.log(context, "BOOT", "Event ${BootReceiver.short(intent.action ?: return)}")
+            when (intent.action) {
+                Intent.ACTION_SCREEN_OFF -> screenWasOff = true
+                Intent.ACTION_SCREEN_ON -> if (screenWasOff) {
+                    screenWasOff = false
+                    SoundProbe.chimeAfter(context, "the screen came back", SystemClock.elapsedRealtime())
+                }
+            }
         }
     }
+    private var screenWasOff = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -74,9 +83,11 @@ class StartupService : Service() {
         registerReceiver(receiver, IntentFilter().apply { ACTIONS.forEach { addAction(it) } })
         beat.run()
 
-        if (Store.get(this, "startup.chimedBoot") != boot.toString()) {
+        // Without a boot number, judge a new power-on by how recent it is.
+        val newPowerOn = if (boot >= 0) Store.get(this, "startup.chimedBoot") != boot.toString() else SystemClock.elapsedRealtime() < 120_000
+        if (newPowerOn) {
             Store.put(this, "startup.chimedBoot", boot.toString())
-            SoundProbe.chimeAtBoot(this)
+            SoundProbe.chimeAfter(this, "power-on", 0)
         }
     }
 

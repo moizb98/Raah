@@ -47,6 +47,10 @@ expect "can become the home app" 'home.canBeDefault">Yes' "$(results)"
 tap "Switch start-up test ON"; sleep 3
 expect "start-up test runs" "Start-up test running" "$(events)"
 
+adb shell input keyevent 223; sleep 3; adb shell input keyevent 224; adb shell wm dismiss-keyguard; sleep 6
+expect "screen off and on is noticed" "Event SCREEN_ON" "$(events)"
+expect "chime plays after waking" "Start-up chime: .* after the screen came back" "$(events)"
+
 adb shell pm grant $PKG android.permission.ACCESS_FINE_LOCATION
 adb shell settings put secure location_mode 3
 tap "Start GPS test"

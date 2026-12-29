@@ -108,24 +108,27 @@ object SoundProbe {
         }
     }
 
-    /** Called once per power-on by the start-up test: keeps trying until sound works, for up to a minute. */
-    fun chimeAtBoot(c: Context) {
-        val app = c.applicationContext
-        thread(name = "boot-chime") {
+    /**
+     * Used by the start-up test after a power-on or a wake from sleep: keeps trying until sound works,
+     * for up to a minute. [fromMs] is the moment the delay is counted from.
+     */
+    fun chimeAfter(c: Context, what: String, fromMs: Long) {
+        val app = c.applicationContext ?: c
+        thread(name = "start-chime") {
             val giveUp = SystemClock.elapsedRealtime() + 60_000
             var tries = 0
+            var result = "No sound in the first minute after $what"
             while (SystemClock.elapsedRealtime() < giveUp) {
                 tries++
                 val began = play(attributes(AudioAttributes.USAGE_MEDIA))
                 if (began != null) {
-                    Store.put(app, "sound.boot", "${secs(began)} after power-on (try $tries)")
-                    Store.log(app, "SOUND", "Start-up chime began, try $tries")
-                    return@thread
+                    result = "${secs(began - fromMs)} after $what (try $tries)"
+                    break
                 }
                 Thread.sleep(500)
             }
-            Store.put(app, "sound.boot", "No sound in the first minute")
-            Store.log(app, "SOUND", "Start-up chime failed for one minute")
+            Store.put(app, "sound.boot", result)
+            Store.log(app, "SOUND", "Start-up chime: $result")
         }
     }
 
