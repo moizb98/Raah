@@ -84,6 +84,12 @@ class LogicTest {
         assertTrue(startupConclusion(boots).startsWith("Wakes from sleep"))
     }
 
+    @Test fun wakeIsRecognisedWithOtherEventsInBetween() {
+        val b = listOf(ev(1, 55_300, text = "Event SCREEN_OFF"), ev(1, 58_100, text = "Event USER_PRESENT"), ev(1, 58_200, text = "Event SCREEN_ON"))
+        assertEquals(1, screenWakes(b))
+        assertEquals("Mixed: fresh starts 1, deep sleeps 0, screen off/on 1", startupConclusion(splitBoots(b + ev(2, 20_000))))
+    }
+
     @Test fun nothingSeenYet() {
         assertEquals("No key off/on seen yet", startupConclusion(emptyList()))
         assertEquals("No key off/on seen yet", startupConclusion(splitBoots(listOf(ev(1, 5)))))

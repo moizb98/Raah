@@ -123,10 +123,24 @@ fun splitBoots(events: List<Event>): List<List<Event>> {
 fun sleepPeriods(boot: List<Event>, minMs: Long = 5000): List<Long> =
     boot.zipWithNext { a, b -> (b.elapsedMs - a.elapsedMs) - (b.uptimeMs - a.uptimeMs) }.filter { it >= minMs }
 
+/** Times the screen went off and came back within one power-on. Other events may arrive in between. */
+fun screenWakes(boot: List<Event>): Int {
+    var off = false
+    var wakes = 0
+    for (e in boot) {
+        if (e.text.endsWith("SCREEN_OFF")) off = true
+        if (e.text.endsWith("SCREEN_ON") && off) {
+            off = false
+            wakes++
+        }
+    }
+    return wakes
+}
+
 fun startupConclusion(boots: List<List<Event>>): String {
     val fresh = (boots.size - 1).coerceAtLeast(0)
     val sleeps = boots.sumOf { sleepPeriods(it).size }
-    val screenWakes = boots.sumOf { b -> b.zipWithNext().count { (x, y) -> x.text.endsWith("SCREEN_OFF") && y.text.endsWith("SCREEN_ON") } }
+    val screenWakes = boots.sumOf { screenWakes(it) }
     return when {
         fresh == 0 && sleeps == 0 && screenWakes == 0 -> "No key off/on seen yet"
         fresh > 0 && sleeps == 0 && screenWakes == 0 -> "Fresh start (cold boot) every time, seen $fresh times"
