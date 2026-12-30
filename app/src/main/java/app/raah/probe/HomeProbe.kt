@@ -17,7 +17,7 @@ object HomeProbe {
 
     fun setOffered(c: Context, on: Boolean) {
         // Record the last known answer before the choice is taken away on purpose.
-        if (!on) Store.put(c, "home.chosenAtBoot", null)
+        if (on) Guard.reset(c) else Store.put(c, "home.chosenAtBoot", null)
         c.packageManager.setComponentEnabledSetting(
             alias(c),
             if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
@@ -81,6 +81,7 @@ object HomeProbe {
             "Choice survived a restart: " + (Store.get(c, "home.survived") ?: "Not tested yet"),
             "Unit started Raah Test as home by itself: " + (Store.get(c, "home.startedByUnit") ?: "Not seen yet"),
             "Unit's own home screens: " + otherHomes(c).joinToString { "${it.label} (${it.pkg})" }.ifEmpty { "None found" },
+            "Safety switch: " + (Store.get(c, "guard.message")?.let { "USED. $it" } ?: "ready, not needed so far"),
         ).joinToString("\n")
     }
 }

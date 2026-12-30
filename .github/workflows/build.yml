@@ -22,7 +22,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-          cache: gradle
+          # No shared cache here: this job holds the signing key, so it uses nothing another job could have altered.
 
       - name: Tests, lint and test build
         run: |

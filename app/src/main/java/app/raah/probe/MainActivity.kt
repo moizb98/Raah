@@ -45,10 +45,11 @@ class MainActivity : Activity() {
 
     private val tick = object : Runnable {
         override fun run() {
-            HomeProbe.check(this@MainActivity)
-            MusicProbe.rememberBest(this@MainActivity)
-            watchLights()
+            safely("home") { HomeProbe.check(this@MainActivity) }
+            safely("music") { MusicProbe.rememberBest(this@MainActivity) }
+            safely("lights") { watchLights() }
             refresh()
+            keepScreenOnDuringTests()
             handler.postDelayed(this, REFRESH_MS)
         }
     }
@@ -57,7 +58,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        Guard.homeStarting(this)
+        handler.postDelayed({ Guard.homeIsFine(this) }, 10_000)
         ui = Ui(this)
         full = buildScreen()
         small = ui.text("Raah Test\nsmall window", 16f, Ui.ACCENT, bold = true).apply {
@@ -91,8 +93,8 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        Apps.refresh(this)
-        LightProbe.listen(this)
+        safely("apps") { Apps.refresh(this) }
+        safely("light sensor") { LightProbe.listen(this) }
         if (awayFromMusic) returnedFromMusic()
         handler.removeCallbacks(tick)
         handler.post(tick)
@@ -106,6 +108,9 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
+        Guard.homeIsFine(this)
+        // Never leave GPS running out of sight.
+        GpsProbe.stop(this)
         opening?.let {
             val ms = SystemClock.elapsedRealtime() - openingAt
             if (ms < 10_000) {
@@ -140,6 +145,23 @@ class MainActivity : Activity() {
         small.visibility = if (inPip) View.VISIBLE else View.GONE
         if (inPip) Store.put(this, "bg.pipSeen", "Yes")
         Store.log(this, "WINDOW", "Small floating window: " + if (inPip) "on" else "off")
+    }
+
+    private val failed = HashSet<String>()
+
+    /** One odd answer from the firmware must not crash the app. Each kind of failure is noted once. */
+    private fun safely(what: String, action: () -> Unit) {
+        try {
+            action()
+        } catch (e: Exception) {
+            if (failed.add(what)) Store.log(this, "PROBLEM", "$what: ${e.javaClass.simpleName} ${e.message?.take(120)}")
+        }
+    }
+
+    /** Only while a test needs it. Otherwise the unit's own screen and sleep settings apply. */
+    private fun keepScreenOnDuringTests() {
+        val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        if (GpsProbe.running || lightTestEnds != 0L) window.addFlags(flag) else window.clearFlags(flag)
     }
 
     // ------------------------------------------------------------ screen

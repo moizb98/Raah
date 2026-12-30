@@ -2,7 +2,7 @@
 
 **Stay parked, handbrake on, in the open air** (never run the engine in a closed garage). Allow 30 minutes, plus one night. Tap an answer under each card as you go. Everything is saved at once, so cutting the power loses nothing.
 
-**Before you start:** connect your phone by Bluetooth. Have a watch ready.
+**Before you start:** connect your phone by Bluetooth. Have a watch ready. Check that you can open the unit's Android settings and find **Apps** there, because that is where you would uninstall Raah Test.
 
 | | Card | Do this |
 |---|---|---|
@@ -19,10 +19,13 @@
 | ☐ | **3. Start-up** | Tap **Switch start-up test ON**. Key off for 1 minute, then on. With your watch, time from key-on to the first picture and to the chime. |
 | ☐ | | Repeat with the key off for 10 minutes, then after a night. |
 | ☐ | **Save report** | Tap it (top right). Photograph every page, or copy the file from **Download / Raah** to the USB stick. |
-| ☐ | **Put things back** | Card 2, button 3. Card 3, **Switch it off**. |
+| ☐ | **Put things back** | Card 2, button 3. Card 3, **Switch it off**. Then uninstall Raah Test, or at least turn its Notification access off again. |
 
 **Optional, speed and heading:** start the GPS test while parked and leave Raah Test on screen. Drive normally **without touching it**. Park, tap **Stop**, then save the report.
 
-**If something goes wrong:** the **Unit's own home** button is always at the top. Uninstalling Raah Test also brings the original home screen back.
+**If something goes wrong:**
+1. Tap **Unit's own home**, always at the top. If Raah Test crashes, it stops being the home app by itself.
+2. If the screen is stuck, turn the key off, wait a minute, and turn it on again.
+3. Uninstall Raah Test in Android settings > Apps. The original home screen comes back.
 
 **Send back:** the report (file or photos), your three watch times, and anything strange that you saw. The report has song titles and the list of installed apps, but never your position.

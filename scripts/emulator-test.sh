@@ -81,6 +81,22 @@ expect "home choice survives a restart" 'home.survived">Yes' "$(results)"
 expect "shown as home after restart" "shown as the home screen" "$(events)"
 shot 03-after-restart
 
+home_now() { adb shell cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN | tail -1; }
+# Safety net 1: one crash as the home app must bring the original home screen back.
+sleep 8; adb shell am crash $PKG; sleep 6
+expect "a crash is noticed" "\[?GUARD.*Raah Test crashed" "$(events)"
+if [ "$(home_now)" = "$HOME_BEFORE" ]; then pass "after a crash the original home is back"; else fail "after a crash the home is $(home_now)"; fi
+shot 04-home-after-crash
+# Safety net 2: being killed three times before start-up finishes must do the same.
+start; tap "1. Offer Raah Test as home"; adb shell cmd package set-home-activity $PKG/.HomeAlias >/dev/null; sleep 10
+for i in 1 2 3; do adb shell am force-stop $PKG; sleep 1; adb shell am start -n $PKG/.MainActivity >/dev/null; sleep 3; done
+expect "repeated failed starts are noticed" "did not finish starting 3 times" "$(events)"
+if [ "$(home_now)" = "$HOME_BEFORE" ]; then pass "after failed starts the original home is back"; else fail "after failed starts the home is $(home_now)"; fi
+# The button that puts the original home back.
+tap "1. Offer Raah Test as home"; adb shell cmd package set-home-activity $PKG/.HomeAlias >/dev/null; sleep 3
+tap "3. Put the unit.s own home back"; sleep 2
+if [ "$(home_now)" = "$HOME_BEFORE" ]; then pass "the put-back button restores the original home"; else fail "after the button the home is $(home_now)"; fi
+
 start; tap "Save report"; sleep 2; shot 04-photo-page
 FILE=$(adb shell ls /sdcard/Download/Raah/ | tr -d '\r' | tail -1)
 adb exec-out cat "/sdcard/Download/Raah/$FILE" > "$OUT/report.txt"

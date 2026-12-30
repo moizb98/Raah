@@ -18,12 +18,19 @@ import android.os.SystemClock
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
+        // Other apps can call this receiver too, so accept only the events it was made for.
+        if (action !in EXPECTED) return
         Store.log(context, "BOOT", "Event ${short(action)}")
         if (action != Intent.ACTION_LOCKED_BOOT_COMPLETED) HomeProbe.check(context)
         if (StartupService.isOn(context)) StartupService.start(context)
     }
 
     companion object {
+        private val EXPECTED = setOf(
+            Intent.ACTION_LOCKED_BOOT_COMPLETED, Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED,
+            "android.intent.action.QUICKBOOT_POWERON", "com.htc.intent.action.QUICKBOOT_POWERON",
+        )
+
         fun short(a: String) = a.removePrefix("android.intent.action.")
     }
 }
