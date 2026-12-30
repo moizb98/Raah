@@ -28,6 +28,14 @@ tap() {
 }
 events() { adb shell run-as $PKG cat /data/user_de/0/$PKG/files/events.log 2>/dev/null; }
 results() { adb shell run-as $PKG cat /data/user_de/0/$PKG/shared_prefs/results.xml 2>/dev/null; }
+# Prints crash blocks of this app that we did not cause. Succeeds if there are any.
+unexpected_crashes() {
+  awk -v pkg="Process: $PKG," '
+    function flush() { if (block ~ pkg && block !~ /shell-induced crash/) { printf "%s", block; found = 1 } block = ""; n = 0 }
+    /FATAL EXCEPTION/ { flush(); n = 9 }
+    n > 0 { block = block $0 "\n"; if (--n == 0) flush() }
+    END { flush(); exit !found }' "$1"
+}
 expect() { if grep -qE "$2" <<< "$3"; then pass "$1"; else fail "$1"; fi; }
 wait_boot() { adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 1; done; }
 start() { adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 3; }
@@ -112,9 +120,10 @@ HOME_AFTER=$(adb shell cmd package resolve-activity --brief -c android.intent.ca
 if [ "$HOME_BEFORE" = "$HOME_AFTER" ]; then pass "uninstalling restores the original home screen"; else fail "home after uninstall is $HOME_AFTER, was $HOME_BEFORE"; fi
 
 adb logcat -d > "$OUT/logcat.txt"
-if grep -A6 "FATAL EXCEPTION" "$OUT/logcat.txt" | grep -q "$PKG"; then
-  fail "the app crashed"; grep -A8 "FATAL EXCEPTION" "$OUT/logcat.txt" | head -20 | tee "$OUT/crash.txt"; note "$(tr '\n' '~' < "$OUT/crash.txt")"
-else pass "no crashes"; fi
+# Our deliberate crash is labelled by Android as "shell-induced". Any other crash of this app is a failure.
+if unexpected_crashes "$OUT/logcat.txt" > "$OUT/crash.txt"; then
+  fail "the app crashed"; note "$(head -20 "$OUT/crash.txt" | tr '\n' '~')"
+else pass "no unexpected crashes"; fi
 echo "::notice title=Emulator results::${SUMMARY}Failures: $FAILS"
 # The report itself, in parts, so that it can be read on the GitHub page without downloading.
 split -b 3000 -d "$OUT/report.txt" "$OUT/part-"
