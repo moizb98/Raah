@@ -33,7 +33,9 @@ wait_boot() { adb wait-for-device; until [ "$(adb shell getprop sys.boot_complet
 start() { adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 3; }
 
 adb root >/dev/null 2>&1; sleep 2; adb wait-for-device
-adb shell wm size 1280x720; adb shell wm density 160; adb shell settings put system accelerometer_rotation 0
+adb shell wm density 160; adb shell settings put system accelerometer_rotation 0
+SIZE=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
+if [ "$SIZE" = 1280x720 ]; then pass "screen is 1280x720"; else echo "::error::The emulator screen is $SIZE, not 1280x720, so taps would miss"; exit 1; fi
 adb logcat -c
 adb install -r app/build/outputs/apk/debug/app-debug.apk || exit 1
 HOME_BEFORE=$(adb shell cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN | tail -1)

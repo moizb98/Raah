@@ -68,7 +68,7 @@ jobs:
           fi
           echo "::notice::Signed APK ready: version 0.1.${{ github.run_number }}, $(stat -c %s out/raah-test.apk) bytes"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: raah-test-apk
           path: out/raah-test.apk
@@ -97,9 +97,9 @@ jobs:
           arch: x86_64
           ram-size: 2048M
           disable-animations: false
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -skin 1280x720 -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: bash scripts/emulator-test.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: emulator-results
