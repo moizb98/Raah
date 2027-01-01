@@ -60,7 +60,8 @@ object Starter {
     }
 
     private fun begin(c: Context, off: Long?, greet: Boolean, openAlways: Boolean) {
-        if (newTripDue(off)) Drive.newTrip(c)
+        Parking.stopped(c, off)
+        if (newTripDue(off)) Drive.newTrip(c, true)
         if (!greet) return Journal.add(c, "No welcome: Raah is not the home screen")
         if (welcomeDue(Store.welcome(c), Store.welcomeAfter(c), off)) WelcomeActivity.play(c)
         else {

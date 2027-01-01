@@ -261,7 +261,7 @@ class SetupActivity : Activity() {
             head(title, why)
             addView(ui.button(if (ok) "✓ Allowed" else "Allow", !ok) { if (!ok) tap() }, LinearLayout.LayoutParams(ui.dp(260), WRAP_CONTENT))
         }
-        item("Location", "For speed, trip and sunset. Your position is never saved, and Raah has no internet access.", Drive.allowed(a)) { ask(Manifest.permission.ACCESS_FINE_LOCATION) }
+        item("Location", "For speed, trip, sunset and where you parked. Raah keeps only the last spot, on this unit, and has no internet access.", Drive.allowed(a)) { ask(Manifest.permission.ACCESS_FINE_LOCATION) }
         item("Song details", "Android calls this Notification access. Raah reads only what is playing, never your notifications.", Music.hasAccess(a)) {
             if (Music.accessScreens(a).none { Apps.tryStart(a, it) }) toast("This unit hides that screen")
         }

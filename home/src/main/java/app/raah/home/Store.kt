@@ -6,7 +6,7 @@ import java.io.File
 
 /**
  * All settings. Written to disk at once, because the unit may lose power without warning.
- * Nothing here ever holds a position.
+ * The only positions kept are the last GPS position and the last stop, and only while "Remember where I parked" is on.
  */
 object Store {
     private fun prefs(c: Context): SharedPreferences = c.applicationContext.getSharedPreferences("raah", Context.MODE_PRIVATE)
@@ -46,8 +46,15 @@ object Store {
     /** "off", "music" or "headunit". */
     fun autoStart(c: Context) = get(c, "autostart", "off")
 
-    fun trip(c: Context) = Trip(get(c, "trip.m")?.toDoubleOrNull() ?: 0.0, get(c, "trip.s")?.toDoubleOrNull() ?: 0.0)
-    fun saveTrip(c: Context, t: Trip) = put(c, "trip.m" to t.metres.toString(), "trip.s" to t.seconds.toString())
+    private fun decimal(c: Context, key: String) = get(c, key)?.toDoubleOrNull() ?: 0.0
+    fun trip(c: Context) = Trip(
+        decimal(c, "trip.m"), decimal(c, "trip.s"), decimal(c, "trip.slow"),
+        get(c, "trip.start")?.toLongOrNull() ?: 0, get(c, "trip.end")?.toLongOrNull() ?: 0,
+    )
+    fun saveTrip(c: Context, t: Trip, vararg more: Pair<String, String?>) = put(
+        c, "trip.m" to t.metres.toString(), "trip.s" to t.seconds.toString(), "trip.slow" to t.slow.toString(),
+        "trip.start" to t.start.toString(), "trip.end" to t.end.toString(), *more,
+    )
     fun mark(c: Context) = Mark.decode(get(c, "mark"))
     fun speedMatch(c: Context) = int(c, "speed.match", 0).coerceIn(-10, 15)
     /** Seconds to wait before the welcome sound. Some units stay silent for a moment after the key. */

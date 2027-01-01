@@ -39,6 +39,8 @@ class HomeActivity : Activity() {
     private lateinit var speedNote: TextView
     private lateinit var tripKm: TextView
     private lateinit var tripTime: TextView
+    private lateinit var tripTitle: TextView
+    private lateinit var tripNote: TextView
     private lateinit var title: TextView
     private lateinit var artist: TextView
     private lateinit var art: ImageView
@@ -178,11 +180,14 @@ class HomeActivity : Activity() {
         addView(card().apply {
             tripKm = ui.text("", 34f).apply { typeface = Ui.NUMBERS }
             tripTime = ui.text("", 20f)
-            addView(ui.text("This trip", 17f, ui.look.soft))
+            tripTitle = ui.oneLine(ui.text("", 17f, ui.look.soft))
+            tripNote = ui.oneLine(ui.text("", 17f, ui.look.accent))
+            addView(tripTitle)
             addView(tripKm)
             addView(tripTime)
-            addView(ui.text("Hold to start again", 15f, ui.look.soft))
+            addView(tripNote)
             background = ui.touch(ui.look.card)
+            setOnClickListener { startActivity(Intent(this@HomeActivity, TripsActivity::class.java)) }
             setOnLongClickListener {
                 Drive.newTrip(this@HomeActivity)
                 refresh()
@@ -269,8 +274,11 @@ class HomeActivity : Activity() {
             !Drive.isOn(this) -> "Location is switched off"
             else -> "Waiting for GPS"
         })
-        set(tripKm, "${distanceText(Drive.trip.metres)} km")
-        set(tripTime, durationText(Drive.trip.seconds))
+        val card = TripCard.now(this)
+        set(tripTitle, card.title)
+        set(tripKm, card.distance)
+        set(tripTime, card.time)
+        set(tripNote, card.note)
 
         val h = Drive.heading()
         needle.angle = h ?: 0f

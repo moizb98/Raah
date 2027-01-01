@@ -24,9 +24,9 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 
-/** Live GPS values and the trip. The position stays in memory and is never saved, shown or logged. */
+/** Live GPS values and the trip. The position is never logged, and only [Parking] may keep it. */
 object Drive : LocationListener {
-    /** Used only for sunset. */
+    /** Used for sunset and for the parking spot. */
     var location: Location? = null; private set
     /** The latest reading that has a speed. Some units send each position twice, once without and once with it. */
     private var reading: Location? = null
@@ -36,6 +36,11 @@ object Drive : LocationListener {
     private var listening = false
     private var lastSaved = 0L
     private var saved = Trip()
+    private var app: Context? = null
+    /** Seconds the car has been standing, to save the spot once at each stop. */
+    private var stood = 0.0
+    /** True from the key being turned until the new drive is under way: the home screen then shows the last drive. */
+    var justStarted = false; private set
 
     fun allowed(c: Context) = c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
     private fun lm(c: Context) = c.getSystemService(LocationManager::class.java)
@@ -43,10 +48,19 @@ object Drive : LocationListener {
     fun isOn(c: Context) = hasGps(c) && lm(c).isProviderEnabled(LocationManager.GPS_PROVIDER)
 
     fun load(c: Context) {
+        app = c.applicationContext
         if (!loaded) { trip = Store.trip(c); saved = trip; loaded = true }
     }
 
-    fun newTrip(c: Context) { loaded = true; trip = Trip(); saved = trip; Store.saveTrip(c, trip) }
+    /** Puts the finished drive into the history and starts counting again. */
+    fun newTrip(c: Context, byKey: Boolean = false) {
+        load(c)
+        if (trip.metres > 0) History.add(c, trip)
+        trip = Trip()
+        saved = trip
+        Store.saveTrip(c, trip)
+        justStarted = byKey
+    }
 
     @SuppressLint("MissingPermission")
     fun listen(c: Context) {
@@ -71,7 +85,7 @@ object Drive : LocationListener {
 
     fun save(c: Context) {
         lastSaved = SystemClock.elapsedRealtime()
-        if (loaded && trip != saved) { Store.saveTrip(c, trip); saved = trip }
+        if (loaded && trip != saved) { Store.saveTrip(c, trip, *Parking.toSave(c, location)); saved = trip }
     }
 
     fun saveSometimes(c: Context) { if (SystemClock.elapsedRealtime() - lastSaved > 10_000) save(c) }
@@ -90,13 +104,21 @@ object Drive : LocationListener {
     private fun trace(text: () -> String) { if (Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, text()) }
 
     override fun onLocationChanged(l: Location) {
+        // A long silence may have been a stop. Settle that first, so that these readings join the right drive.
+        reading?.let { if (l.elapsedRealtimeNanos - it.elapsedRealtimeNanos > 60_000_000_000) app?.let(Starter::alive) }
         val before = reading
         trace { "gap ${before?.let { (l.elapsedRealtimeNanos - it.elapsedRealtimeNanos) / 1_000_000 }} ms, age ${age(l)} ms, speed ${if (l.hasSpeed()) l.speed else null}, accuracy ${l.accuracy}" }
         location = l
         if (!l.hasSpeed()) return
         reading = l
         if (before != null) {
-            trip = trip.plus(l.speed.toDouble(), (l.elapsedRealtimeNanos - before.elapsedRealtimeNanos) / 1_000_000, if (l.hasAccuracy()) l.accuracy.toDouble() else 99.0)
+            val gap = (l.elapsedRealtimeNanos - before.elapsedRealtimeNanos) / 1_000_000
+            trip = trip.plus(l.speed.toDouble(), gap, if (l.hasAccuracy()) l.accuracy.toDouble() else 99.0, goodTime(l.time, System.currentTimeMillis()))
+            if (trip.real) justStarted = false
+            // The power may go at any moment after the car stops, so the spot is saved as soon as it stands still.
+            val was = stood
+            stood = if (l.speed * 3.6 < STANDING_KMH) stood + gap / 1000.0 else 0.0
+            if (was < 3 && stood >= 3) app?.let(::save)
         }
     }
 
