@@ -127,7 +127,7 @@ class HomeActivity : Activity() {
         if (showAll) right.addView(speedRow(), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1.05f))
         right.addView(musicCard(), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1.25f).apply { topMargin = if (showAll) ui.dp(12) else 0 })
         val map = mapCard()
-        if (showAll) right.addView(map, LinearLayout.LayoutParams(MATCH_PARENT, 0, 0.72f).apply { topMargin = ui.dp(12) })
+        if (showAll) right.addView(map, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = ui.dp(12) })
         val middle = ui.line().apply {
             val stage = stage()
             if (showCar) addView(stage, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply { rightMargin = ui.dp(12) })
@@ -218,20 +218,23 @@ class HomeActivity : Activity() {
         addView(keys)
     }
 
+    /** The live map opens the full map. Directions opens the owner's navigation app. */
     private fun mapCard() = ui.line().apply {
-        background = ui.touch(ui.look.card)
-        setPadding(ui.dp(20), ui.dp(8), ui.dp(20), ui.dp(8))
-        needle = GlyphView(this@HomeActivity, Glyph.NEEDLE, ui.look.accent)
-        addView(needle, LinearLayout.LayoutParams(ui.dp(64), ui.dp(64)).apply { rightMargin = ui.dp(16) })
-        heading = ui.oneLine(ui.text("", 19f, ui.look.soft))
-        addView(ui.column().apply {
-            addView(ui.text("Directions", 25f, bold = true))
+        addView(MapCardView(this@HomeActivity, ui.look), LinearLayout.LayoutParams(0, MATCH_PARENT, 1.25f))
+        addView(card().apply {
+            background = ui.touch(ui.look.card)
+            addView(ui.line().apply {
+                needle = GlyphView(this@HomeActivity, Glyph.NEEDLE, ui.look.accent)
+                addView(needle, LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)).apply { rightMargin = ui.dp(10) })
+                addView(ui.oneLine(ui.text("Directions", 23f, bold = true)), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            })
+            heading = ui.text("", 17f, ui.look.soft).apply { maxLines = 2 }
             addView(heading)
-        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        setOnClickListener {
-            val a = Apps.role(this@HomeActivity, Apps.NAVIGATION)
-            if (a == null) settings(SetupActivity.APPS) else open(a)
-        }
+            setOnClickListener {
+                val a = Apps.role(this@HomeActivity, Apps.NAVIGATION)
+                if (a == null) settings(SetupActivity.APPS) else open(a)
+            }
+        }, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply { leftMargin = ui.dp(12) })
     }
 
     private fun dock(slots: Int) = ui.line().apply {

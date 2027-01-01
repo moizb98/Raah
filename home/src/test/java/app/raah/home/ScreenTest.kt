@@ -108,7 +108,7 @@ class ScreenTest {
 
     @Test fun `home at night with everything available`() {
         music(); drive()
-        val a = home(); shot(a, "home-night"); check(a, "home")
+        val a = home(); mapShot(a, "home-night"); check(a, "home")
         val t = texts(a)
         assertTrue(t.toString(), "55" in t); assertTrue("Anuv Jain" in t); assertTrue("Heading NE. Opens Maps" in t)
         assertTrue(all(a.window.decorView).any { it.contentDescription == "Pause" })
@@ -231,6 +231,49 @@ class ScreenTest {
         assertEquals(76 / 255f, level(255, "NIGHT"), 0.001f)
         assertEquals("already dimmed by the unit", -1f, level(60, "NIGHT"), 0f)
         assertEquals(-1f, level(255, "DAY"), 0f); assertEquals(-1f, level(255, "NIGHT", "0"), 0f)
+    }
+
+    /** Lets the map thread finish, then draws again. */
+    private fun settle() = repeat(4) { shadowOf(android.os.Looper.getMainLooper()).idle(); Maps.worker.submit {}.get(); shadowOf(android.os.Looper.getMainLooper()).idle() }
+    private fun at(lat: Double, lon: Double, turn: Float) = Drive.onLocationChanged(Location("gps").apply { latitude = lat; longitude = lon; speed = 15.3f; bearing = turn; accuracy = 7f; elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos() })
+    private fun mapShot(a: Activity, name: String): Bitmap { repeat(3) { shot(a, name); settle() }; return shot(a, name) }
+
+    @Test fun `the map, its search and a place sent to Google Maps`() {
+        at(31.5102, 74.3441, 48f)
+        val a = Robolectric.buildActivity(MapActivity::class.java).setup().get()
+        mapShot(a, "map-night"); check(a, "map")
+        assertTrue("55 km/h" in texts(a)); assertTrue(Maps.CREDIT in texts(a))
+        fun button(s: String) = all(a.findViewById(android.R.id.content)).filterIsInstance<TextView>().first { it.text.toString() == s }
+        button("Search places").performClick()
+        val field = all(a.findViewById(android.R.id.content)).filterIsInstance<EditText>().first()
+        assertFalse("no typing while moving", field.isEnabled)
+        button("Petrol").performClick(); mapShot(a, "map-petrol"); check(a, "petrol")
+        SystemClock.sleep(20_000)
+        a.onBackPressed(); button("Search places").performClick()
+        assertTrue("typing when stopped", field.isEnabled)
+        field.setText("badshahi mosque"); shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300)); mapShot(a, "map-search"); check(a, "search")
+        val first = all(a.findViewById(android.R.id.content)).filterIsInstance<TextView>().first { it.text.startsWith("Badshahi") }
+        ((first.parent as View).parent as View).performClick()
+        mapShot(a, "map-chosen"); check(a, "chosen")
+        assertTrue(Recent.list(c).single().name.startsWith("Badshahi"))
+        button("Directions").performClick()
+        val sent = shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity
+        assertEquals("com.google.android.apps.maps", sent.`package`)
+        assertTrue(sent.dataString, sent.dataString!!.startsWith("google.navigation:q=31.5"))
+    }
+
+    @Test fun `the map by day and from far away, and without GPS`() {
+        Store.put(c, "night" to "DAY")
+        val a = Robolectric.buildActivity(MapActivity::class.java).setup().get()
+        mapShot(a, "map-country"); assertTrue("Waiting for GPS" in texts(a) || "Location is switched off" in texts(a))
+        val m = all(a.findViewById(android.R.id.content)).filterIsInstance<RoadMapView>().first()
+        for ((n, z) in listOf("day-15" to 15.3, "day-12" to 12.0, "day-9" to 9.3, "day-17" to 17.0)) { m.show(Spot.of(31.5102, 74.3441), z); val t = System.nanoTime(); mapShot(a, "map-$n"); println("$n ${(System.nanoTime() - t) / 1_000_000} ms") }
+    }
+
+    @Test fun `a place link is written the way each app reads it`() {
+        val p = Spot.of(31.5102, 74.3441)
+        assertEquals(listOf("google.navigation:q=31.510200,74.344100&mode=d", "geo:31.510200,74.344100?q=31.510200,74.344100(Kalma%20Chowk%20%20A%20%26%20B)"), Navigate.links("com.google.android.apps.maps", p, "Kalma Chowk (A & B)"))
+        assertEquals(1, Navigate.links("app.organicmaps", p, "x").size)
     }
 
     @Test fun `three unfinished starts hand the home screen back`() {

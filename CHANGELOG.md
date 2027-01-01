@@ -1,5 +1,14 @@
 # Changelog
 
+## Offline map of Pakistan
+
+- New map screen, without internet: all of Pakistan's roads and streets, the car's position, direction and speed. Way ahead up or north up.
+- Search for towns, areas, main roads and about 130,000 places. It forgives spelling. Petrol, hospital, food and other groups list the nearest with one tap.
+- No typing while the car moves. The groups and the last six chosen places still work.
+- "Directions" on a chosen place hands it to the directions app. Google Maps starts guiding there; other apps show the place first.
+- The home screen shows a small live map next to Directions.
+- The app file grows by about 42 MB, because the map is inside it.
+
 ## 0.2.15 and later - after the first drive
 
 - Welcome: still comes when the unit closed Raah while it slept. If the sound system does not start, Raah tries again, and the sound can start 3 or 6 seconds later.
