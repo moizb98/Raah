@@ -211,6 +211,9 @@ class HomeActivity : Activity() {
     /** Shows [w] in [part] and remembers it. */
     private fun put(part: Part, w: Widget, step: Int) {
         val d = deck ?: return
+        // The right part may be hidden below the wide map. If the left one takes its widget, the two change places.
+        val right = bays.getValue(Part.RIGHT); val left = bays.getValue(Part.LEFT).widget
+        if (part == Part.LEFT && w == right.widget && left != w) { Store.putWidget(this, Part.RIGHT, left); right.show(left, Gauge.make(left, d), 0) }
         Store.putWidget(this, part, w)
         // The wide map covers the right part, so that one can only come back with a narrow middle.
         val wider = part == Part.MIDDLE && (w == Widget.WIDE || bays.getValue(part).widget == Widget.WIDE)

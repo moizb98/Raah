@@ -414,7 +414,7 @@ class MusicGauge(deck: Deck) : Gauge(deck, ROUND, ROUND) {
         val by = (Math.toDegrees(kotlin.math.atan2(y, x).toDouble() - kotlin.math.atan2(lastY, lastX)).toFloat() + 540f).mod(360f) - 180f
         val to = ((held ?: v.level.toFloat()) + by / SWEEP * v.most).coerceIn(0f, v.most.toFloat())
         held = to
-        if (to.roundToInt() != v.level && v.available) Volume.set(deck.a, to.roundToInt())
+        if (to.roundToInt() != v.level) Volume.set(deck.a, to.roundToInt())
         v = value()
         removeCallbacks(rest); postDelayed(rest, 1200)
         invalidate()
@@ -438,7 +438,7 @@ class Beat(private val view: View, private val lite: Boolean, private val step: 
 
     private val gap get() = if (lite) 100L else 33L
     /** Another app that opens takes the focus away, and then everything rests. */
-    private fun seen() = view.isAttachedToWindow && view.hasWindowFocus() && view.windowVisibility == View.VISIBLE
+    private fun seen() = view.isAttachedToWindow && view.hasWindowFocus() && view.isShown
 
     override fun run() {
         running = false
@@ -591,7 +591,10 @@ class GlassMap(private val deck: Deck, private val wide: Boolean) : RoadMapView(
         super.drawCar(c, x, y)
     }
 
-    private fun note(): String? = if (!available) "Map not available" else if (hasPosition) null else if (!Drive.allowed(deck.a)) "Location not allowed" else "Waiting for GPS"
+    private fun note(): String? = if (!available) "Map not available" else if (!Drive.allowed(deck.a) && !hasPosition) "Location not allowed" else if (hasPosition && !old()) null else "Waiting for GPS"
+
+    /** In a tunnel, or just after waking, the last place is not where the car is now. */
+    private fun old() = Drive.location?.let { SystemClock.elapsedRealtimeNanos() - it.elapsedRealtimeNanos > 10_000_000_000L } ?: true
 
     override fun onDraw(c: Canvas) {
         super.onDraw(c)
@@ -752,13 +755,13 @@ class FuelGauge(deck: Deck) : Gauge(deck, ROUND, ROUND) {
         pen.text(c, v.title, 0f, -46f, 21f, Pen.SOFT)
         pen.text(c, money(cost.toDouble()), 0f, 12f, 56f, Color.WHITE, Type.glassBold, room = 205f)
         pen.text(c, "of petrol", 0f, 44f, 20f, Pen.SOFT)
-        pen.text(c, String.format(Locale.US, "%.1f km/l", v.kmpl), 0f, 98f, 25f, GREEN, Type.glassBold)
-        pen.text(c, if (v.measured) "measured" else "as you set it", 0f, 124f, 17f, Pen.SOFT)
+        v.kmpl?.let { pen.text(c, String.format(Locale.US, "%.1f km/l", it), 0f, 98f, 25f, GREEN, Type.glassBold) }
+        if (v.kmpl != null) pen.text(c, if (v.measured) "measured" else "as you set it", 0f, 124f, 17f, Pen.SOFT)
         pen.text(c, number(full(cost)), x(126f, FROM + SWEEP) + 6, y(126f, FROM + SWEEP) + 26, 14f, AMBER)
     }
 
     override fun tap(x: Float, y: Float) = deck.act.drives(TripsActivity.FUEL)
-    override fun says() = value().let { if (it.cost == null) "Petrol cost. Tap to add your petrol price and km per litre." else "${it.title}: ${money(it.cost.toDouble())} of petrol, ${String.format(Locale.US, "%.1f", it.kmpl)} km per litre." }
+    override fun says() = value().let { if (it.cost == null) "Petrol cost. Tap to add your petrol price and km per litre." else "${it.title}: ${money(it.cost.toDouble())} of petrol" + (it.kmpl?.let { k -> ", ${String.format(Locale.US, "%.1f", k)} km per litre." } ?: ".") }
 
     private companion object { const val FROM = 140f; const val SWEEP = 260f; /** The outer arc is full at this many km per litre. */ const val BEST = 25.0 }
 }
@@ -797,7 +800,7 @@ private data class SunNow(val minute: Long, val span: SunSpan?) {
     val title get() = if (span!!.day) "Sunset in" else "Sunrise in"
     companion object {
         // Lahore, until GPS gives a position.
-        fun read(): SunNow { val now = System.currentTimeMillis(); val at = Drive.location; return SunNow(now / 60_000, sunSpan(now, at?.latitude ?: 31.52, at?.longitude ?: 74.36)) }
+        fun read(): SunNow { val now = System.currentTimeMillis(); val at = Drive.location; return SunNow(now / 60_000, sunSpan(now, at?.latitude ?: 31.52, at?.longitude ?: 74.36)?.let { it.copy(from = it.from / 60_000 * 60_000, to = it.to / 60_000 * 60_000) }) }
     }
 }
 

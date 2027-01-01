@@ -33,7 +33,7 @@ object Keys {
 
     fun colour(c: Context, light: Int): Int = when (light) { 1 -> VIOLET; 2 -> AMBER; 3 -> GREEN; 4 -> RED; 5 -> Color.rgb(226, 234, 244); else -> Store.accent(c).colour(true) }
 
-    fun count(c: Context) = Store.int(c, "keys.count", 6).takeIf { it in COUNTS } ?: 6
+    fun count(c: Context) = Store.int(c, "keys.count", 0).takeIf { it in COUNTS } ?: if (Apps.shortcuts(c).size > 3 && Store.get(c, "shortcuts") != null) 8 else 6
 
     /** Exactly as many as chosen, always with All apps among them, so that every app and the original home stay in reach. */
     fun all(c: Context): List<Key> {

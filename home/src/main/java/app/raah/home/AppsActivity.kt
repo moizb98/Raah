@@ -23,10 +23,10 @@ class AppsActivity : Activity() {
         val bar = ui.line().apply {
             addView(ui.button("Back") { finish() }, LinearLayout.LayoutParams(ui.dp(130), WRAP_CONTENT))
             addView(ui.oneLine(ui.text("All apps", 28f, bold = true)), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { leftMargin = ui.dp(20) })
-            addView(ui.button("Raah settings") { startActivity(android.content.Intent(this@AppsActivity, SetupActivity::class.java)); finish() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = ui.dp(10) })
             HomeChoice.others(this@AppsActivity).take(2).forEach { h ->
                 addView(ui.button(if (h.pkg == "com.android.launcher3") "Original home" else h.label) { if (!HomeChoice.open(this@AppsActivity, h)) failed(h) }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = ui.dp(10) })
             }
+            addView(ui.button("Raah settings") { startActivity(android.content.Intent(this@AppsActivity, SetupActivity::class.java)); finish() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = ui.dp(10) })
         }
         val tiles = Apps.refresh(this).map { a ->
             ui.column().apply {

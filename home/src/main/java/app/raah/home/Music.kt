@@ -44,7 +44,7 @@ fun pickSession(all: List<SessionInfo>): Int {
 /** The unit's media volume. Whether it also governs Bluetooth music differs from unit to unit, so a change is checked. */
 object Volume {
     private var told = ""
-    /** False once the unit has ignored or refused a change. */
+    /** False while the unit ignores or refuses changes. Each turn of the ring tries again. */
     var works = true; private set
     private fun am(c: Context) = c.getSystemService(AudioManager::class.java)
     fun most(c: Context) = am(c).getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
@@ -54,7 +54,7 @@ object Volume {
     fun set(c: Context, level: Int) {
         val before = now(c)
         val want = level.coerceIn(0, most(c))
-        if (want == before) return
+        if (want == before || am(c).isVolumeFixed) return
         try { am(c).setStreamVolume(AudioManager.STREAM_MUSIC, want, 0) } catch (_: Exception) { }
         val after = now(c)
         works = after != before
