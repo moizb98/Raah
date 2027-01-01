@@ -157,6 +157,23 @@ note "Keyboard: $KEYBOARD. Save button: $(ui | grep -oE 'text="Save"[^>]*bounds=
 expect "a fill can be typed and saved" ",35.00,250.00,10000,full,end" "$(adb shell run-as $PKG cat /data/data/$PKG/files/fuel.csv)"
 adb shell pm grant $PKG android.permission.WRITE_EXTERNAL_STORAGE; tap "Export as CSV"; sleep 1
 expect "the fuel log can be exported" "35.00,250.00,8750,10000,yes" "$(adb shell cat /sdcard/Download/Raah/raah-fuel.csv)"
+# TEMPORARY: repeats the fill to find why it failed once (run 53167122450). Notes only, never fails the run.
+boxes() { ui | grep -oE 'text="[^"]*"[^>]*class="android.widget.EditText"[^>]*focused="[a-z]*"[^>]*bounds="[^"]*"' | sed -E 's/text="([^"]*)".*focused="([a-z]*)".*bounds="([^"]*)"/\1 \2 \3/' | tr '\n' '|'; }
+shown() { adb shell dumpsys input_method | grep -oE "mInputShown=[a-z]+" | head -1; }
+IME=$(adb shell settings get secure default_input_method | cut -d/ -f1)
+for run in $(seq 1 14); do
+  if [ $((run % 2)) = 0 ]; then adb shell am force-stop "$IME"; fi
+  adb shell rm -f /data/data/$PKG/files/fuel.csv
+  adb shell am start -S -W -n $PKG/.TripsActivity --ei page 2 >/dev/null; sleep 1; tap "Add a fill"
+  T=""
+  for w in "1 35" "2 250" "3 10000"; do
+    set -- $w; before=$(boxes); type_in "$1" "$2"; T="$T ~ typed $2: [$(boxes)] $(shown)"
+  done
+  tap "Save"; sleep 1; F=$(adb shell cat /data/data/$PKG/files/fuel.csv 2>&1)
+  if grep -q ",35.00,250.00,10000,full,end" <<< "$F"; then echo "LOOP $run ok"; else
+    echo "LOOP $run BAD file: $F $T ~ screen: $(ui | grep -oE 'text="[^"]+"' | tr '\n' ' ')"; shot "loop-$run"; fi
+done
+adb shell am start -S -W -n $PKG/.TripsActivity --ei page 2 >/dev/null; sleep 1
 tap "Service"; press "Tap to set a reminder"; tap "5,000"; shot 15-service
 expect "a service reminder can be set" 'service.oil.every">5000' "$(prefs)"
 adb shell settings put secure location_providers_allowed +gps
