@@ -1,5 +1,7 @@
 # Changelog
 
+The sections down to "Offline map of Pakistan" arrive together in the first version after 0.2.17.
+
 ## New look - the living road
 
 - Home screen: your own Yaris on a motorway with hills. Trees, posts, lane marks and wheels move at the real GPS speed, and rest when the car stands. The light follows the time of day: day, sunset or sunrise, and night.
@@ -19,7 +21,7 @@
 - A bell button next to the speed mutes it. It lights up while you are above your speed.
 - Sport screen: tap the speed. Very large GPS speed and timers for 0 to 60, 80 and 100 km/h with best times. For closed roads or tracks only.
 
-## Next - drives, fuel and service
+## Drives, fuel and service
 
 - Tap the trip card for your drives. Just after the car starts, it shows a summary of the last drive.
 - History: every finished drive, with totals for this week, last week, this month and last month.
