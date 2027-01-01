@@ -157,46 +157,45 @@ class HomeActivity : Activity() {
         val car: View = if (yaris) View(a) else CarView(a, ui.look).apply { carShare = 0.9f }
         car.contentDescription = "Your car. Opens its settings."
         car.setOnClickListener { settings(SetupActivity.CAR) }
-        if (yaris) board.put(car, 130, 262, 560, 590) else board.put(car, 40, 300, 596, 590)
+        if (yaris) board.put(car, 690, 310, 1180, 590) else board.put(car, 690, 322, 1246, 600)
 
-        val time = ui.line().apply {
-            clock = words(104f, sky.ink, Type.thin)
-            date = words(25f, sky.ink).apply { isSingleLine = false; maxLines = 2; setLineSpacing(0f, 1.05f) }
-            hello = words(20f, sky.inkSoft)
-            addView(clock)
-            addView(ui.column().apply { addView(date); addView(hello) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { leftMargin = ui.dp(20) })
+        val time = ui.column().apply {
+            clock = words(112f, sky.ink, Type.thin)
+            date = words(28f, sky.ink)
+            hello = words(22f, sky.inkSoft)
+            addView(clock); addView(date); addView(hello)
+            (date!!.layoutParams as LinearLayout.LayoutParams).bottomMargin = ui.dp(4)
         }
-        board.put(time, 36, 18, 456, 128)
+        board.put(time, 36, 22, 420, 220)
 
         // The music: a small cassette, the song, and its time as a little road.
         val cassette = CassetteView(a, Store.accent(a).colour(false), lite, if (sky == Sky.NIGHT) Color.rgb(200, 203, 210) else Color.WHITE, small = true)
         tape = cassette
         val panel = View(a).apply { background = ui.touch(GLASS, 22); setOnClickListener { openMusic() }; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
-        board.put(panel, 850, 322, 1254, 590)
+        board.put(panel, 214, 426, 682, 592)
         cassette.setOnClickListener { openMusic() }
-        board.put(cassette, 864, 332, 1014, 428)
-        title = words(25f, Color.WHITE, Type.signBold).apply { isSingleLine = false; maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
-        artist = words(21f, night.soft)
-        val song = ui.column().apply { gravity = Gravity.CENTER_VERTICAL; addView(title); addView(artist); isClickable = false }
-        board.put(song, 1026, 330, 1246, 430)
+        board.put(cassette, 226, 449, 390, 554)
+        title = words(23f, Color.WHITE, Type.signBold); artist = words(21f, night.soft)
+        val song = ui.column().apply { addView(title); addView(artist); isClickable = false }
+        board.put(song, 402, 436, 680, 495)
         bar = ProgressView(a, night, true) { Music.seek(a, it) }
-        board.put(bar!!, 866, 433, 1238, 463)
+        board.put(bar!!, 402, 493, 672, 519)
         fun key(g: Glyph, label: String, tap: () -> Unit) = GlyphView(a, g, if (g == Glyph.PLAY) night.onAccent else Color.WHITE).apply {
-            background = ui.touch(if (g == Glyph.PLAY) night.accent else Color.argb(40, 255, 255, 255), 26)
+            background = ui.touch(if (g == Glyph.PLAY) night.accent else Color.argb(40, 255, 255, 255), 34)
             contentDescription = label
             setOnClickListener { tap() }
         }
         val before = key(Glyph.PREVIOUS, "Previous song") { Music.previous(a) }
         playKey = key(Glyph.PLAY, "Play") { playPause() }
         val after = key(Glyph.NEXT, "Next song") { Music.next(a) }
-        board.put(before, 864, 468, 974, 578); board.put(playKey, 984, 468, 1120, 578); board.put(after, 1130, 468, 1240, 578)
+        board.put(before, 402, 520, 480, 586); board.put(playKey, 488, 520, 586, 586); board.put(after, 594, 520, 672, 586)
 
-        // The motorway sign over the road: the live map, and Directions below it.
+        // The motorway sign: the live map, and Directions below it.
         val sign = View(a).apply { background = SignPanel(sky) }
-        board.put(sign, 850, 18, 1254, 292)
-        road!!.sign = floatArrayOf(900f, 1204f, 22f)
+        board.put(sign, 850, 18, 1254, 304)
+        road!!.sign = floatArrayOf(900f, 1204f, 300f)
         val map = MapCardView(a, ui.look, 8)
-        board.put(map, 862, 30, 1242, 206)
+        board.put(map, 862, 30, 1242, 216)
         val way = ui.line().apply {
             background = ui.touch(Color.TRANSPARENT, 8)
             setPadding(ui.dp(8), 0, ui.dp(8), 0)
@@ -206,42 +205,44 @@ class HomeActivity : Activity() {
             addView(ui.column().apply { addView(words(32f, Color.WHITE, Type.signBold).apply { text = "Directions" }); addView(heading) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             setOnClickListener { directions() }
         }
-        board.put(way, 862, 212, 1242, 284)
+        board.put(way, 862, 222, 1242, 294)
 
         // The speed stands in the sky: a large number with an open scale around it.
         val face = FrameLayout(a).apply {
             dial = DialView(a, Store.accent(a).colour(sky == Sky.NIGHT), lite, sky.ink)
             addView(dial, MATCH_PARENT, MATCH_PARENT)
-            speed = words(108f, sky.ink).apply { gravity = Gravity.CENTER }
-            addView(speed, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ui.dp(40) })
-            addView(words(21f, sky.ink).apply { text = "km/h"; gravity = Gravity.CENTER }, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ui.dp(152) })
+            speed = words(118f, sky.ink).apply { gravity = Gravity.CENTER }
+            addView(speed, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ui.dp(48) })
+            addView(words(21f, sky.ink).apply { text = "km/h"; gravity = Gravity.CENTER }, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ui.dp(170) })
             speedNote = words(16f, sky.inkSoft).apply { gravity = Gravity.CENTER }
-            addView(speedNote, FrameLayout.LayoutParams(ui.dp(170), WRAP_CONTENT, Gravity.CENTER_HORIZONTAL).apply { topMargin = ui.dp(178) })
+            addView(speedNote, FrameLayout.LayoutParams(ui.dp(180), WRAP_CONTENT, Gravity.CENTER_HORIZONTAL).apply { topMargin = ui.dp(194) })
             setOnClickListener { if (!Drive.allowed(a)) settings(SetupActivity.PERMISSIONS) else SportActivity.open(a) }
+            chime = ChimeKey(a, night)
+            addView(chime, FrameLayout.LayoutParams(ui.dp(88), ui.dp(70), Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM))
         }
-        board.put(face, 466, 18, 734, 262)
-        // Beside the dial, on the driver's side.
-        chime = ChimeKey(a, night)
-        board.put(chime, 744, 176, 838, 248)
+        board.put(face, 426, 18, 726, 308)
 
-        // This drive, under the clock.
-        val trip = ui.line().apply {
-            background = ui.touch(GLASS, 18)
-            setPadding(ui.dp(16), 0, ui.dp(12), 0)
-            tripKm = words(38f, Color.WHITE, Type.signBold)
-            tripTitle = words(18f, night.soft)
-            tripTime = words(22f, Color.WHITE)
-            tripNote = words(20f, Color.WHITE)
-            addView(tripKm)
-            addView(ui.column().apply { addView(tripTitle); addView(tripTime); addView(tripNote) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { leftMargin = ui.dp(16) })
+        // The milestone at the roadside, with the trip painted on it.
+        val stone = if (sky == Sky.NIGHT) Color.rgb(28, 28, 30) else Color.rgb(34, 32, 30)
+        val trip = ui.column().apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            tripTitle = words(23f, stone, Type.signBold)
+            tripKm = words(46f, stone, Type.signBold)
+            tripTime = words(25f, stone)
+            tripNote = words(20f, stone).apply { maxLines = 2; gravity = Gravity.CENTER }
+            addView(tripTitle, LinearLayout.LayoutParams(WRAP_CONTENT, ui.dp(28)).apply { topMargin = ui.dp(38) })
+            addView(tripKm, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = ui.dp(20) })
+            addView(tripTime, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = ui.dp(6) })
+            addView(tripNote, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = ui.dp(8) })
+            setPadding(ui.dp(6), 0, ui.dp(6), 0)
             tripTaps()
         }
-        board.put(trip, 28, 134, 400, 218)
+        board.put(trip, 16, 342, 184, 590)
 
         val dock = dock(Apps.SHORTCUTS, true).apply { background = ui.shape(GLASS, 20); setPadding(ui.dp(6), ui.dp(5), ui.dp(6), ui.dp(5)) }
         board.put(dock, 16, 614, 1264, 702)
 
-        entering = listOf(time to UP, face to UP, chime to UP, trip to LEFT, panel to RIGHT, cassette to RIGHT, song to RIGHT, bar!! to RIGHT, before to RIGHT, playKey to RIGHT, after to RIGHT, dock to DOWN)
+        entering = listOf(time to UP, face to UP, panel to LEFT, cassette to LEFT, song to LEFT, bar!! to LEFT, before to LEFT, playKey to LEFT, after to LEFT, trip to STAY, dock to DOWN)
         return board
     }
 
@@ -249,7 +250,7 @@ class HomeActivity : Activity() {
     private fun enter() {
         entering.forEachIndexed { i, (v, from) ->
             v.alpha = 0f
-            when (from) { UP -> v.translationY = -ui.dp(150).toFloat(); DOWN -> v.translationY = ui.dp(110).toFloat(); LEFT -> v.translationX = -ui.dp(240).toFloat(); RIGHT -> v.translationX = ui.dp(300).toFloat() }
+            when (from) { UP -> v.translationY = -ui.dp(150).toFloat(); DOWN -> v.translationY = ui.dp(110).toFloat(); LEFT -> v.translationX = -ui.dp(240).toFloat() }
             v.animate().alpha(1f).translationX(0f).translationY(0f).setStartDelay(150L + i * 70).setDuration(620).setInterpolator(android.view.animation.DecelerateInterpolator(2f)).start()
         }
     }
@@ -396,7 +397,7 @@ class HomeActivity : Activity() {
     private fun refresh() {
         val now = Date()
         set(clock, SimpleDateFormat(if (DateFormat.is24HourFormat(this)) "HH:mm" else "h:mm", Locale.ENGLISH).format(now))
-        set(date, SimpleDateFormat("EEEE\nd MMMM", Locale.ENGLISH).format(now))
+        set(date, SimpleDateFormat("EEEE, d MMMM", Locale.ENGLISH).format(now))
         set(hello, "${greeting(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))}, ${Store.name(this)}")
 
         val v = Drive.speed()
@@ -476,7 +477,7 @@ class HomeActivity : Activity() {
     companion object {
         private val GLASS = Color.argb(200, 13, 19, 25)
         private val BARS = mapOf(Sky.DAY to Color.rgb(188, 207, 226), Sky.DUSK to Color.rgb(226, 214, 204), Sky.NIGHT to Color.rgb(24, 38, 58))
-        private const val RIGHT = 0
+        private const val STAY = 0
         private const val UP = 1
         private const val DOWN = 2
         private const val LEFT = 3

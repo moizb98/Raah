@@ -13,10 +13,13 @@ import android.graphics.PorterDuffColorFilter
 import android.graphics.PorterDuffXfermode
 import android.graphics.RadialGradient
 import android.graphics.Shader
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.view.View
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.max
@@ -45,28 +48,32 @@ enum class Sky(val dashes: Int, val posts: Int, val haze: Int, val ink: Int, val
 
 /**
  * The camera that the road pictures were made with. Everything that moves is placed with it, in metres:
- * x along the road, y to the left, z up. It follows the car closely, a little to its right, and looks straight along
- * the road. The whole scene is 1280 x 720 picture points.
+ * x along the road, y to the left, z up. The whole scene is 1280 x 720 picture points.
  */
 object RoadCamera {
     const val WIDE = 1280f
     const val HIGH = 720f
-    private const val F = 1600.0
-    private const val CX = -9.3
-    private const val CY = -1.35
-    private const val CZ = 1.47
-    /** Where the straight road would end: left of the middle, because the car drives on the left. */
-    private const val PX = 600.0
-    private const val PY = 262.0
+    private const val F = 1667.172
+    private const val CX = -9.545317
+    private const val CY = 4.162107
+    private const val CZ = 1.255063
+    private val cw = cos(-0.424728)
+    private val sw = sin(-0.424728)
+    private val cp = cos(0.042703)
+    private val sp = sin(0.042703)
 
     /** The road bends gently away. */
     fun bend(x: Double) = if (x <= 4) 0.0 else if (x < 420) -0.0007 * (x - 4) * (x - 4) else -0.0007 * 416 * 416 - 0.0014 * 416 * (x - 420)
 
     /** Writes the picture position into [out] and returns the distance from the camera. */
     fun place(x: Double, y: Double, z: Double, out: FloatArray, at: Int = 0): Double {
-        val d = x - CX
-        out[at] = (PX - F * (y + bend(x) - CY) / d).toFloat()
-        out[at + 1] = (PY - F * (z - CZ) / d).toFloat()
+        val a = x - CX
+        val b = y + bend(x) - CY
+        val c = z - CZ
+        val h = a * cw + b * sw
+        val d = h * cp - c * sp
+        out[at] = (915 + F * (a * sw - b * cw) / d).toFloat()
+        out[at + 1] = (418 - F * (h * sp + c * cp) / d).toFloat()
         return d
     }
 
@@ -99,8 +106,10 @@ class Wave private constructor(private val seed: Float, private val tall: Float,
         for (i in 1 until n) {
             val x = along[i]; val u = phase[i]
             val far = (1 - (x - 90) / 170).coerceIn(0f, 1f)
+            // Low in front, so that no wave stands under the car.
+            val low = ((x + 4f) / 3.5f).coerceIn(0.08f, 1f)
             val wave = (0.8f + 0.5f * sin(u * 0.35f - t * 3.1f + seed) * sin(u * 0.13f + t * 1.7f + seed * 2) + 0.25f * sin(u * 0.9f - t * 5f)) / 1.5f
-            val high = (0.05f + tall * power * wave) * metre[i]
+            val high = (0.05f + tall * power * low * wave) * metre[i]
             val left = min(sx[i - 1], sx[i]); val right = max(sx[i - 1], sx[i])
             // A wide faint veil, and a shorter bright one in it.
             paint.alpha = (strength * far * 150 * (0.35f + 0.65f * power)).toInt()
@@ -118,7 +127,7 @@ class Wave private constructor(private val seed: Float, private val tall: Float,
             // The top of the wave, so that it reads as one.
             crest[i] = sy[i] - high * 0.8f
             if (i > 1 && power > 0) {
-                line.alpha = (strength * far * 170 * power).toInt()
+                line.alpha = (strength * far * 170 * power * low).toInt()
                 line.strokeWidth = (0.02f * metre[i]).coerceIn(1.2f, 3.5f)
                 c.drawLine(sx[i - 1], crest[i - 1], sx[i], crest[i], line)
             }
@@ -221,8 +230,8 @@ class Plate(private val corners: FloatArray, private val ground: Int, private va
 }
 
 /**
- * The living road: still pictures of sky, hills and tarmac, with the lane marks, posts, trees and lamps
- * moved by plain calculation. It moves only at the speed that GPS reports, and rests when the car stands.
+ * The living road: still pictures of sky, hills and tarmac, with the lane marks, posts, trees and the car's
+ * wheels moved by plain calculation. It moves only at the speed that GPS reports, and rests when the car stands.
  */
 class RoadView(c: Context, val sky: Sky, private val yaris: Boolean, private val plateText: String, lite: Boolean) : View(c) {
     private val road = picture(c, when (sky) { Sky.DAY -> R.drawable.road_day; Sky.DUSK -> R.drawable.road_dusk; Sky.NIGHT -> R.drawable.road_night })
@@ -231,10 +240,14 @@ class RoadView(c: Context, val sky: Sky, private val yaris: Boolean, private val
         Sky.DUSK -> intArrayOf(R.drawable.tree_broad_dusk, R.drawable.tree_round_dusk, R.drawable.tree_shrub_dusk)
         Sky.NIGHT -> intArrayOf(R.drawable.tree_broad_night, R.drawable.tree_round_night, R.drawable.tree_shrub_night)
     }.map { picture(c, it) }
+    private val stone = picture(c, when (sky) { Sky.DAY -> R.drawable.stone_day; Sky.DUSK -> R.drawable.stone_dusk; Sky.NIGHT -> R.drawable.stone_night })
     private val car = if (yaris) picture(c, when (sky) { Sky.DAY -> R.drawable.yaris_day; Sky.DUSK -> R.drawable.yaris_dusk; Sky.NIGHT -> R.drawable.yaris_night }) else null
+    private val wheels = if (yaris) picture(c, when (sky) { Sky.DAY -> R.drawable.wheels_day; Sky.DUSK -> R.drawable.wheels_dusk; Sky.NIGHT -> R.drawable.wheels_night }) else null
     private val plate = Plate(PLATE, when (sky) { Sky.DAY -> Color.rgb(226, 227, 224); Sky.DUSK -> Color.rgb(205, 178, 160); Sky.NIGHT -> Color.rgb(142, 144, 146) }, Color.rgb(18, 19, 22), Type.sign)
 
-    /** The home screen's overhead sign hangs from the top of the picture: left and right hanger, and where they end. */
+    /** Without the milestone in split-screen, where the trip has its own place. */
+    var milestone = true
+    /** The two posts of the home screen's sign: left, right and where they begin. They end behind the barrier and the car. */
     var sign: FloatArray? = null
     private val plants = planting()
     private val smooth = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
@@ -244,6 +257,7 @@ class RoadView(c: Context, val sky: Sky, private val yaris: Boolean, private val
     private val wall = Path()
     private val p = FloatArray(8)
     private val box = RectF()
+    private val from = Rect()
     /** Haze and darkness in 24 steps of distance, prepared once. */
     private val air = Array(AIR) { i -> haze((i + 0.5) * STEP) }
 
@@ -254,7 +268,7 @@ class RoadView(c: Context, val sky: Sky, private val yaris: Boolean, private val
     private var wanted = 0.0
     /** On the music screen the light lies before the cassette, because the edges of the road are behind it. */
     var floorLight = false
-    private val waves by lazy { if (floorLight) listOf(Wave.floor(672f, 0f, 1.25f)) else listOf(Wave.road(LEFT_EDGE, 0f, 1.5f), Wave.road(LANES[1], 1.3f, 1.9f)) }
+    private val waves by lazy { if (floorLight) listOf(Wave.floor(672f, 0f, 1.25f)) else listOf(Wave.road(LEFT_EDGE, 0f, 1.9f), Wave.road(RIGHT_EDGE, 1.3f, 3.2f)) }
     /** Bright at the foot and gone at the top. */
     private val beam by lazy { Bitmap.createBitmap(1, 64, Bitmap.Config.ARGB_8888).also { for (i in 0..63) it.setPixel(0, i, Color.argb((255 * (i / 63.0).pow(1.6)).toInt(), 255, 255, 255)) } }
     private val beams = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -276,10 +290,11 @@ class RoadView(c: Context, val sky: Sky, private val yaris: Boolean, private val
 
     init {
         // The line along the top of the right-hand barrier. Plants behind it are hidden below this line.
-        RoadCamera.place(4.0, BARRIER, 0.88, p)
-        wall.moveTo(p[0], -10f); wall.lineTo(p[0], p[1])
-        // Up to where the bend begins to carry it back to the right.
-        for (x in 8..112 step 4) { RoadCamera.place(x.toDouble(), BARRIER, 0.88, p); wall.lineTo(p[0], p[1]) }
+        RoadCamera.place(-4.5, BARRIER, 0.88, p)
+        wall.moveTo(1400f, -10f)
+        wall.lineTo(1400f, p[1])
+        for (x in doubleArrayOf(-4.5, -3.0, -1.0, 1.0)) { RoadCamera.place(x, BARRIER, 0.88, p); wall.lineTo(p[0], p[1]) }
+        for (x in 4..400 step 4) { RoadCamera.place(x.toDouble(), BARRIER, 0.88, p); wall.lineTo(p[0], p[1]) }
         wall.lineTo(0f, p[1]); wall.lineTo(0f, -10f); wall.close()
         contentDescription = "Your car on the road"
     }
@@ -305,7 +320,7 @@ class RoadView(c: Context, val sky: Sky, private val yaris: Boolean, private val
     private val warm = PorterDuffColorFilter(Color.rgb(255, 200, 128), PorterDuff.Mode.MULTIPLY)
     /** On the music screen other lights take their place. */
     var lamps = sky != Sky.DAY
-    private val stars by lazy { val r = java.util.Random(11); FloatArray(160) { if (it % 2 == 0) r.nextFloat() * RoadCamera.WIDE else r.nextFloat().let { y -> y * y * 110 } } }
+    private val stars by lazy { val r = java.util.Random(11); FloatArray(160) { if (it % 2 == 0) r.nextFloat() * RoadCamera.WIDE else r.nextFloat().let { y -> y * y * 215 } } }
 
     private fun lamps(c: Canvas) {
         if (sky == Sky.NIGHT) {
@@ -363,8 +378,7 @@ class RoadView(c: Context, val sky: Sky, private val yaris: Boolean, private val
     override fun onDraw(c: Canvas) {
         val s = max(width / RoadCamera.WIDE, height / RoadCamera.HIGH)
         c.save()
-        // A narrow or a low view, such as the preview in the settings, keeps the whole car in sight.
-        c.translate((width - RoadCamera.WIDE * s) * if (width >= 900) 0.5f else if (yaris) 0.1f else 0.9f, (height - RoadCamera.HIGH * s) * if (yaris && height < RoadCamera.HIGH * s * 0.7f) 0.61f else 0.5f)
+        c.translate((width - RoadCamera.WIDE * s) * if (width < 900) 0.9f else 0.5f, (height - RoadCamera.HIGH * s) / 2)
         c.scale(s, s)
         box.set(0f, 0f, RoadCamera.WIDE, RoadCamera.HIGH)
         c.drawBitmap(road, null, box, smooth)
@@ -372,16 +386,27 @@ class RoadView(c: Context, val sky: Sky, private val yaris: Boolean, private val
         posts(c)
         if (sky != Sky.DAY) lamps(c)
         plants(c)
-        sign?.let { (a, b, end) ->
+        sign?.let { (a, b, top) ->
             mark.style = Paint.Style.FILL
-            for (x in floatArrayOf(a, b)) { mark.color = sky.posts; c.drawRect(x - 5, 0f, x + 5, end, mark); mark.color = Color.argb(70, 255, 255, 255); c.drawRect(x - 3, 0f, x, end, mark) }
+            for (x in floatArrayOf(a, b)) { mark.color = sky.posts; c.drawRect(x - 6, top, x + 6, 366f, mark); mark.color = Color.argb(70, 255, 255, 255); c.drawRect(x - 4, top, x - 1, 366f, mark) }
         }
         if (beams.colorFilter != null) for (w in waves) w.draw(c, beam, beams, edge, tune, power, if (sky == Sky.DAY) 1f else 0.9f)
-        if (car != null) {
+        if (milestone) c.drawBitmap(stone, 0f, 320f, smooth)
+        if (car != null && wheels != null) {
             c.drawBitmap(car, CAR_X, CAR_Y, smooth)
+            wheel(c, wheels, 0, 0, 108, 60, 676f, 434f)
+            wheel(c, wheels, 0, 108, 132, 70, 814f, 458f)
             plate.draw(c, plateText)
         }
         c.restore()
+    }
+
+    private fun wheel(c: Canvas, sheet: Bitmap, left: Int, top: Int, high: Int, wide: Int, x: Float, y: Float) {
+        // The cap looks the same after every sixth of a turn. From about 18 km/h the eye sees only a blur.
+        val cell = if (pace > 5) 12 else ((travelled / 0.302 * 180 / PI).mod(60.0) / 5).toInt().coerceIn(0, 11)
+        from.set(left + cell * 70, top, left + cell * 70 + wide, top + high)
+        box.set(x, y, x + wide, y + high)
+        c.drawBitmap(sheet, from, box, smooth)
     }
 
     private fun dashes(c: Canvas) {
@@ -453,17 +478,13 @@ class RoadView(c: Context, val sky: Sky, private val yaris: Boolean, private val
         private const val LAMP_GAP = 38.0
         private val SIDES = booleanArrayOf(false, true)
         private const val LEFT_EDGE = 1.9
+        private const val RIGHT_EDGE = -9.1
         private const val OPAQUE = 0xFF000000.toInt()
         private const val AIR = 24
         private const val STEP = 22.0
         private val LANES = doubleArrayOf(-1.75, -5.4)
-        /** Where the picture of the car was cut out. */
-        const val CAR_X = 90f
-        const val CAR_Y = 222f
-        /** The number plate on the car, 37 by 11.6 cm. */
-        private val PLATE = FloatArray(8).also {
-            RoadCamera.place(-2.315, 0.185, 0.858, it, 0); RoadCamera.place(-2.315, -0.185, 0.858, it, 2)
-            RoadCamera.place(-2.315, -0.185, 0.742, it, 4); RoadCamera.place(-2.315, 0.185, 0.742, it, 6)
-        }
+        const val CAR_X = 676f
+        const val CAR_Y = 284f
+        private val PLATE = floatArrayOf(1044.8f, 427.2f, 1109.4f, 425.8f, 1110.6f, 448.8f, 1045.9f, 450.7f)
     }
 }

@@ -32,13 +32,11 @@ for n in ('tree_broad_day', 'tree_round_day', 'tree_shrub_day'):
 for n in ('yaris_day',):
     c, a = load(n); save(n, curve(vivid(c, 1.22), 0.12), a)
 # Night: as if the road lamps reach the car and the road.
-for n in ('yaris_night',):
-    c, a = load(n); save(n, vivid(c ** 0.66 * 1.55, 1.10), a)
+for n in ('yaris_night', 'wheels_night'):
+    c, a = load(n); save(n, vivid(c ** 0.70 * 1.34, 1.08), a)
 c, a = load('road_night')
 h = c.shape[0]; y = np.linspace(0, 1, h)[:, None, None]
 sky = np.clip((0.44 - y) / 0.10, 0, 1)  # a deep blue sky instead of a brown one
 c = c ** 0.88 * 1.14
 c = c * (1 - sky) + c * sky * [0.42, 0.72, 0.98]
 save('road_night', c, a)
-for n in ('road_dusk', 'yaris_dusk'):  # as they are, only saved small
-    c, a = load(n); save(n, c, a)

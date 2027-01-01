@@ -69,7 +69,7 @@ class MusicActivity : Activity() {
         window.statusBarColor = Color.rgb(8, 11, 15); window.navigationBarColor = Color.rgb(8, 11, 15)
         val lite = Store.lite(this)
         tape = CassetteView(this, Store.accent(this).colour(false), lite)
-        road = RoadView(this, Sky.NIGHT, false, "", lite).apply { floorLight = true; lamps = false }
+        road = RoadView(this, Sky.NIGHT, false, "", lite).apply { milestone = false; floorLight = true; lamps = false }
         lights = RoadLights(this, lite, road) { tape.lamp = it }
         title = ui.text("", 40f).apply { typeface = Type.signBold; maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
         artist = ui.oneLine(ui.text("", 30f, Color.rgb(214, 224, 232))).apply { typeface = Type.sign }

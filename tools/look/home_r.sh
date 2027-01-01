@@ -1,6 +1,6 @@
-# The Yaris and the road for the home screen. The welcome pictures come from wel.sh.
 cd /tmp/r/m
-for a in "day 0.6 -0.1" "dusk 1.5 0.35" "night 2.2 0.55"; do set -- $a
-python3 /tmp/r/p/env2.py "{\"tod\":\"$1\",\"do\":[\"plate\"],\"spp\":64}" >/tmp/lp_$1 2>&1
-python3 ren2.py "{\"view\":\"rear\",\"env\":\"$1\",\"out\":\"/tmp/r/m/hc_$1.png\",\"steer\":-1.5,\"wheel\":\"cover\",\"spp\":48,\"k\":1,\"lamp\":$2,\"exp\":$3,\"plate\":0}" >/tmp/lc_$1 2>&1
-done; echo done >/tmp/drive.done
+f(){ t=$1;l=$2;e=$3
+python3 ren2.py "{\"view\":\"rear\",\"env\":\"$t\",\"out\":\"/tmp/r/m/hc_$t.png\",\"steer\":4,\"wheel\":\"cover\",\"spp\":32,\"k\":1,\"lamp\":$l,\"exp\":$e,\"plate\":0}" > lh_$t 2>&1
+python3 ren2.py "{\"view\":\"rear\",\"env\":\"$t\",\"out\":\"/tmp/r/m/sp_${t}_#.png\",\"steer\":4,\"wheel\":\"cover\",\"spp\":16,\"k\":1,\"lamp\":$l,\"exp\":$e,\"plate\":0,\"border\":[680,430,900,590],\"spins\":12}" > ls2_$t 2>&1; }
+bash wel.sh 2 12
+f day 0.6 -0.1; f dusk 1.5 0.35; f night 2.2 0.55; echo done > home_r.done

@@ -115,7 +115,7 @@ class ScreenTest {
         }
     }
 
-    /** Needle and road where they belong, as there is no clock here to move them. */
+    /** Needle and wheels where they belong, as there is no clock here to move them. */
     private fun still(a: Activity) { settle(); all(a.window.decorView).forEach { if (it is DialView) it.settle(); if (it is RoadView) { it.roll(3.0); it.sing(2f) } } }
 
     private fun home() = Robolectric.buildActivity(HomeActivity::class.java).setup().get()

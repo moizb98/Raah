@@ -163,7 +163,7 @@ class SetupActivity : Activity() {
         val preview = CarView(a, ui.look)
         addView(FrameLayout(a), LinearLayout.LayoutParams(MATCH_PARENT, ui.dp(270)))
         val stage = getChildAt(0) as FrameLayout
-        fun showCar() { stage.removeAllViews(); preview.reload(); stage.addView(if (yaris) RoadView(a, Look.sky(a), true, Store.plate(a), true) else preview, MATCH_PARENT, MATCH_PARENT) }
+        fun showCar() { stage.removeAllViews(); preview.reload(); stage.addView(if (yaris) RoadView(a, Look.sky(a), true, Store.plate(a), true).apply { milestone = false } else preview, MATCH_PARENT, MATCH_PARENT) }
         showCar()
         val mine = Store.photo(a) != null
         head("Picture")
