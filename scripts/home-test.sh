@@ -110,7 +110,9 @@ S=$(ui); expect "old speed is not shown" 'text="–"' "$S"; expect "and the reas
 note "With GPS off: $(grep -oE 'text="[^"]*"' <<< "$S" | grep -v '""' | sed -n 4,7p | tr '\n' ' ') providers: $(adb shell settings get secure location_providers_allowed)"
 adb shell am start -W -n $PKG/.MapActivity >/dev/null; sleep 2; tap "Search places"; sleep 1
 adb shell input text "gulbarg"; sleep 3; expect "search works without internet and forgives spelling" 'text="Gulberg"' "$(ui)"; shot 06d-search
-adb shell input keyevent 4; sleep 1; tap "Gulberg"; sleep 2; expect "a chosen place offers directions" 'text="Directions"' "$(ui)"; shot 06e-chosen
+# The name in a result is smaller than the row around it, so tap() would skip it as half-scrolled.
+B=$(ui | grep -oE 'text="Gulberg"[^>]*bounds="[^"]*"' | head -1 | grep -oE '[0-9]+' | tail -4 | xargs)
+read -r x1 y1 x2 y2 <<< "$B"; adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2)); sleep 2; expect "a chosen place offers directions" 'text="Directions"' "$(ui)"; shot 06e-chosen
 adb shell input keyevent 4; sleep 1; adb shell input keyevent 4; sleep 1; adb shell am start -W -n $PKG/.HomeActivity >/dev/null
 adb shell settings put secure location_providers_allowed +gps
 if prefs | grep -qE "74\.35|31\.5"; then fail "position was saved"; else pass "position is never saved"; fi
