@@ -2,7 +2,9 @@
 # Drives Raah on an emulator and checks the results. Needs one running emulator or device.
 set -uo pipefail
 # A mistyped or missing step must fail the run, not be skipped quietly.
-command_not_found_handle() { fail "test step missing: $1"; return 127; }
+# Bash runs this in a process of its own, so the result travels in a file.
+MISSING=$(mktemp)
+command_not_found_handle() { echo "test step missing: $1" >> "$MISSING"; return 127; }
 PKG=app.raah.home
 OUT=home-results
 mkdir -p "$OUT"
@@ -160,5 +162,6 @@ if unexpected_crashes "$OUT/logcat.txt" > "$OUT/crash.txt"; then
 else pass "no unexpected crashes"; fi
 # Two screens as text in the log, because not every reader can download the results file.
 for f in 05-home 08-welcome; do echo "IMAGE-BEGIN $f"; base64 -w 4000 "$OUT/$f.png"; echo "IMAGE-END"; done
+while read -r m; do fail "$m"; done < "$MISSING"
 echo "::notice title=Raah on Android 9::${SUMMARY}Failures: $FAILS"
 exit $((FAILS > 0))
