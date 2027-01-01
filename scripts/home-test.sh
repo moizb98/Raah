@@ -79,7 +79,7 @@ expect "setup ends on the home screen" "All apps" "$(ui)"; shot 05-home
 
 # GPS at 20 m/s (72 km/h)
 for i in $(seq 1 15); do adb emu geo fix 74.3587 31.5$((i + 10)) 200 8 20 >/dev/null; [ $i = 8 ] && GPS8=$(adb shell dumpsys location | grep -A6 -iE 'Last Known Locations:|Records by Provider' | sed -E 's/[0-9]+\.[0-9]+,-?[0-9]+\.[0-9]+/(position)/'); sleep 1; done
-S=$(ui); shot 06-driving
+S=$(for i in $(seq 1 12); do adb emu geo fix 74.3587 31.5400 200 8 20 >/dev/null; sleep 1; done & ui); shot 06-driving
 note "Speed card: $(grep -oE 'text="[^"]*"' <<< "$S" | grep -v '""' | head -30 | tr '\n' ' ')"
 note "Last GPS: $(adb shell dumpsys location | grep -m1 -oE "Location\[gps.*" | sed -E "s/[0-9]+\.[0-9]+,[0-9]+\.[0-9]+/(position)/")"
 expect "speed comes from GPS" 'text="(6[5-9]|7[0-9])"' "$S"

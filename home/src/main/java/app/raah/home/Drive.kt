@@ -24,8 +24,12 @@ import android.util.Log
 
 /** Live GPS values and the trip. The position stays in memory and is never saved, shown or logged. */
 object Drive : LocationListener {
+    /** Used only for sunset. */
     var location: Location? = null; private set
+    /** The latest reading that has a speed. Some units send each position twice, once without and once with it. */
+    private var reading: Location? = null
     var trip = Trip(); private set
+    private const val TAG = "RaahGps"
     private var loaded = false
     private var listening = false
     private var lastSaved = 0L
@@ -47,7 +51,8 @@ object Drive : LocationListener {
         load(c)
         if (listening || !allowed(c) || !hasGps(c)) return
         try {
-            lm(c).requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, this, Looper.getMainLooper())
+            // As in the car test. Asking for one per second would drop the second half of a double reading.
+            lm(c).requestLocationUpdates(LocationManager.GPS_PROVIDER, 0L, 0f, this, Looper.getMainLooper())
             listening = true
             trace { "listening" }
         } catch (_: Exception) {
@@ -72,21 +77,23 @@ object Drive : LocationListener {
     private fun age(l: Location) = (SystemClock.elapsedRealtimeNanos() - l.elapsedRealtimeNanos) / 1_000_000
 
     /** Fresh speed in km/h, or null when there is none. */
-    fun speed(): Int? = location?.let { shownSpeed(if (it.hasSpeed()) it.speed.toDouble() else null, age(it)) }
+    fun speed(): Int? = reading?.let { shownSpeed(it.speed.toDouble(), age(it)) }
 
     /** Direction is meaningful only while moving. */
-    fun heading(): Float? = location?.takeIf { it.hasBearing() && (speed() ?: 0) >= 5 }?.bearing
+    fun heading(): Float? = reading?.takeIf { it.hasBearing() && (speed() ?: 0) >= 5 }?.bearing
 
     fun moving() = (speed() ?: 0) >= 5
 
     /** Silent unless switched on over USB for testing. Never contains the position. */
-    private fun trace(text: () -> String) { if (Log.isLoggable("RaahGps", Log.DEBUG)) Log.d("RaahGps", text()) }
+    private fun trace(text: () -> String) { if (Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, text()) }
 
     override fun onLocationChanged(l: Location) {
-        val before = location
+        val before = reading
         trace { "gap ${before?.let { (l.elapsedRealtimeNanos - it.elapsedRealtimeNanos) / 1_000_000 }} ms, age ${age(l)} ms, speed ${if (l.hasSpeed()) l.speed else null}, accuracy ${l.accuracy}" }
         location = l
-        if (before != null && l.hasSpeed()) {
+        if (!l.hasSpeed()) return
+        reading = l
+        if (before != null) {
             trip = trip.plus(l.speed.toDouble(), (l.elapsedRealtimeNanos - before.elapsedRealtimeNanos) / 1_000_000, if (l.hasAccuracy()) l.accuracy.toDouble() else 99.0)
         }
     }

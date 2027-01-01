@@ -44,7 +44,7 @@ class ScreenTest {
 
     @Before fun unit() {
         // Tests share one process, so forget the position that an earlier test drove to.
-        Drive::class.java.getDeclaredField("location").apply { isAccessible = true }.set(null, null)
+        for (f in listOf("location", "reading")) Drive::class.java.getDeclaredField(f).apply { isAccessible = true }.set(null, null)
         listOf("Radio" to "com.hcn.autoradio", "BT Music" to "com.autochips.bluetooth", "Open Headunit" to "com.andrerinas.headunitrevived", "Car Settings" to "com.hcn.autosetting",
             "Settings" to "com.android.settings", "Chrome" to "com.android.chrome", "YouTube" to "com.google.android.youtube", "File Manager" to "com.mediatek.filemanager",
             "Maps" to "com.google.android.apps.maps", "DSP" to "com.hcn.autoeq").forEach { (label, pkg) -> app(label, pkg, Intent.CATEGORY_LAUNCHER) }
@@ -202,10 +202,15 @@ class ScreenTest {
     @Test fun `the trip grows while driving and is saved`() {
         Drive.newTrip(c)
         for (i in 0..60) {
-            SystemClock.sleep(1000)
+            SystemClock.sleep(990)
+            // Seen on Android 9: the same position first without a speed, then with it.
+            Drive.onLocationChanged(Location("gps").apply { accuracy = 20f; elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos() })
+            SystemClock.sleep(10)
             Drive.onLocationChanged(Location("gps").apply { speed = 39f; accuracy = 20f; elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos() })
         }
         assertEquals(2340.0, Drive.trip.metres, 1.0)
+        Drive.onLocationChanged(Location("gps").apply { accuracy = 20f; elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos() })
+        assertEquals("a reading without speed does not blank the speed", 140, Drive.speed())
         assertTrue("2.3 km" in texts(home()))
         Drive.saveSometimes(c)
         assertEquals(Drive.trip, Store.trip(c))
