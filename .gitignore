@@ -10,3 +10,10 @@ local.properties
 *.p12
 *signing-secrets*
 home-results/
+*.pfx
+*.pem
+keystore.properties
+key.properties
+.env
+.env.*
+.claude/settings.local.json
