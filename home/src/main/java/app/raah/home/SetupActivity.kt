@@ -164,7 +164,7 @@ class SetupActivity : Activity() {
         addView(FrameLayout(a), LinearLayout.LayoutParams(MATCH_PARENT, ui.dp(270)))
         val stage = getChildAt(0) as FrameLayout
         addView(ui.text("Your car appears in the welcome.", 18f, ui.look.soft).apply { setPadding(0, ui.dp(8), 0, 0) })
-        fun showCar() { stage.removeAllViews(); preview.reload(); stage.addView(if (yaris) RoadView(a, Look.sky(a), true, Store.plate(a), true).apply { milestone = false } else preview, MATCH_PARENT, MATCH_PARENT) }
+        fun showCar() { stage.removeAllViews(); preview.reload(); stage.addView(if (yaris) RoadView(a, Look.sky(a), true, Store.plate(a), true) else preview, MATCH_PARENT, MATCH_PARENT) }
         showCar()
         val mine = Store.photo(a) != null
         head("Picture")

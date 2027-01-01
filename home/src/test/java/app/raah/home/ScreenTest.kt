@@ -121,7 +121,7 @@ class ScreenTest {
     private fun home() = Robolectric.buildActivity(HomeActivity::class.java).setup().get()
     private fun bay(a: Activity, p: Part) = all(a.window.decorView).filterIsInstance<Bay>().single { it.part == p }
     /** Everything that the capsule shows, in words. */
-    private fun said(a: Activity) = Part.values().joinToString(" ") { "${bay(a, it).contentDescription}" }
+    private fun said(a: Activity) = Part.values().joinToString(" ") { bay(a, it).says() }
     private fun texts(a: Activity) = all(a.findViewById(android.R.id.content)).filterIsInstance<TextView>().map { it.text.toString() }
 
     @Test fun `home at night with everything available`() {

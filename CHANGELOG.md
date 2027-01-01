@@ -1,5 +1,21 @@
 # Changelog
 
+## Glass cockpit - the new home screen
+
+- A new home screen: a capsule of metal and dark glass with three parts, and metal buttons below it. No road and no car on it any more. The welcome and the dua are unchanged.
+- Left: your speed on a dial, with the mark of your chime and this drive's distance and time.
+- Right: all of the music. Artwork that Raah draws for each song, because Bluetooth sends no cover. Tap it to play or pause, turn the metal ring around it for the volume. The thin light around the artwork is the song's time.
+- Middle: clock, date, song, previous and next, and the waves of light. The waves now move with Lite mode on too, in one narrow strip and ten times a second, so that the unit stays free.
+- The light around the capsule grows with your speed.
+- Widgets: swipe a part to change it, or hold it to choose from a list. For the sides: speed, map, compass, petrol cost, sun, service and music. For the middle: clock and song, a graph of this drive, the sun's path, or one wide map. Raah remembers your choice.
+- Your own buttons: Raah settings > Your apps. Choose 4, 6 or 8, what each opens, its colour and its place. All apps always stays.
+- Moved: Raah settings is now at the top of All apps, and can also be one of your buttons. The bell that mutes the chime is at the bottom of the speed dial and appears above your chime speed. Mute is also in Raah settings > Speed.
+- No longer on the home screen: the greeting, the cassette and the moving road. The cassette is still on the music screen (tap the song).
+- The colour is blue at first. A colour that you chose stays.
+- The car log says whether the volume ring changed the unit's volume.
+- Split-screen keeps the plain cards.
+- New letters, Saira, free (SIL Open Font License).
+
 ## After the first drive with 0.2.38
 
 - The home screen rests. The scenery is one finished picture, drawn without the graphics chip, so other apps get the whole unit. The moving road and the waves with the music come back if you switch Lite mode off in Raah settings > Theme. Lite mode is on at first again.

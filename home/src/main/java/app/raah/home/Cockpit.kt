@@ -366,7 +366,9 @@ class Bay(private val deck: Deck, val part: Part) : ViewGroup(deck.a) {
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean { touch.onTouchEvent(e); return true }
     override fun performClick(): Boolean { piece.tap(0f, 0f); return true }
-    override fun getContentDescription(): CharSequence? = if (now == null) null else piece.says()
+    /** In words, worked out only when something asks, such as a screen reader. */
+    fun says() = if (now == null) "" else piece.says()
+    override fun onInitializeAccessibilityNodeInfo(info: android.view.accessibility.AccessibilityNodeInfo) { super.onInitializeAccessibilityNodeInfo(info); info.contentDescription = says() }
     override fun onInterceptTouchEvent(e: MotionEvent) = true
 }
 

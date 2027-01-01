@@ -52,6 +52,14 @@ unexpected_crashes() {
     n > 0 { block = block $0 "\n"; if (--n == 0) flush() }
     END { flush(); exit !found }' "$1"
 }
+# Raah's own settings are at the top of All apps.
+raah() { tap "All apps"; tap "Raah settings"; }
+# Taps a widget: the words that it says to a screen reader, then how far across and down it in hundredths.
+part() {
+  local b; b=$(ui | grep -oE "content-desc=\"$1[^\"]*\"[^>]*bounds=\"[^\"]*\"" | head -1 | grep -oE 'bounds.*' | grep -oE '[0-9]+' | xargs)
+  if [ -z "$b" ]; then fail "widget not found: $1"; return 1; fi
+  read -r x1 y1 x2 y2 <<< "$b"; PX=$((x1 + (x2 - x1) * $2 / 100)); PY=$((y1 + (y2 - y1) * $3 / 100)); [ "${4:-}" = where ] || adb shell input tap $PX $PY; sleep 1
+}
 expect() { if grep -qE "$2" <<< "$3"; then pass "$1"; else fail "$1"; fi; }
 wait_boot() { adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 1; done; }
 prefs() { adb shell run-as $PKG cat /data/data/$PKG/shared_prefs/raah.xml 2>/dev/null; }
@@ -97,28 +105,34 @@ expect "setup ends on the home screen" "All apps" "$(ui)"; shot 05-home
 # GPS at 20 m/s (72 km/h)
 for i in $(seq 1 15); do adb emu geo fix 74.3587 31.5$((i + 10)) 200 8 20 >/dev/null; [ $i = 8 ] && GPS8=$(adb shell dumpsys location | grep -A6 -iE 'Last Known Locations:|Records by Provider' | sed -E 's/[0-9]+\.[0-9]+,-?[0-9]+\.[0-9]+/(position)/'); sleep 1; done
 S=$(for i in $(seq 1 12); do adb emu geo fix 74.3587 31.5400 200 8 20 >/dev/null; sleep 1; done & ui); shot 06-driving
-note "Speed card: $(grep -oE 'text="[^"]*"' <<< "$S" | grep -v '""' | head -30 | tr '\n' ' ')"
+note "Speed card: $(grep -oE '(text|content-desc)="[^"]*"' <<< "$S" | grep -v '""' | head -30 | tr '\n' ' ')"
 note "Last GPS: $(adb shell dumpsys location | grep -m1 -oE "Location\[gps.*" | sed -E "s/[0-9]+\.[0-9]+,[0-9]+\.[0-9]+/(position)/")"
-expect "speed comes from GPS" 'text="(6[5-9]|7[0-9])"' "$S"
+expect "speed comes from GPS" 'Speed (6[5-9]|7[0-9]) km/h' "$S"
 note "App received: $(adb logcat -d -s RaahGps | tail -25 | sed "s/.*RaahGps: //" | tr '\n' '~')"
 note "GPS half-way: $(tr '\n' '~' <<< "$GPS8" | cut -c1-900)"
 # Speed chime: still driving at 72 km/h, so a limit of 60 must chime, with the home screen not in front.
-label() { local b; b=$(ui | grep -oE "text=\"$1[^\"]*\"[^>]*bounds=\"[^\"]*\"" | head -1 | grep -oE '[0-9]+' | tail -4 | xargs); read -r x1 y1 x2 y2 <<< "$b"; adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2)); sleep 1; }
 fix() { adb emu geo fix 74.3587 31.5400 200 8 "$1" >/dev/null; sleep 1; }
-tap "Raah settings"; adb shell input swipe 150 600 150 100 300; sleep 1; tap "Speed"; tap "60"
+raah; adb shell input swipe 150 600 150 100 300; sleep 1; tap "Speed"; tap "60"
 for i in $(seq 1 5); do fix 20; done; sleep 2; shot 05-chime
 expect "a chime speed can be set" 'chime.limit">60' "$(prefs)"; expect "the chime sounds above it" "Speed chime played" "$(journal)"
 tap "Mute the chime"; expect "the chime can be muted" 'chime.muted">1' "$(prefs)"
-adb shell input keyevent 4; sleep 1; for i in 1 2; do fix 20; done; label "GPS speed"; wait_front "a tap on the speed opens Sport" SportActivity 6
+adb shell input keyevent 4; sleep 1; for i in 1 2; do fix 20; done; part "Speed" 50 45; wait_front "a tap on the speed opens Sport" SportActivity 6
 fix 0; fix 0; for v in 2 4 6 8 10 12 14 16 18 20 22 24 26 28 30; do fix $v; done; shot 05-sport
 note "Sport: $(prefs | grep sport | tr '\n' ' ')"; expect "Sport saves a best time" 'sport.best.60">[0-9]{4}' "$(prefs)"
 adb shell input keyevent 4; sleep 1; for i in 1 2 3; do fix 20; done
-# The moving road, the needle and the trees, all at once. An emulator draws far more slowly than the unit, so this is only noted.
-adb shell dumpsys gfxinfo $PKG reset >/dev/null; for i in 1 2 3 4 5 6; do fix 20; done; shot 05b-road
-note "Road drawing: $(adb shell dumpsys gfxinfo $PKG | grep -E 'Total frames|Janky|percentile' | tr '\n' ' ')"
+# The widgets: the ring turns the volume, a swipe on the artwork changes the widget, a long touch opens the list.
+loud() { adb shell dumpsys audio | grep -A8 "STREAM_MUSIC" | grep -m1 -oE "streamVolume:[0-9]+|Current:.*"; }
+BEFORE=$(loud); part "(Play|Pause)" 50 50 where; X=$PX; Y=$PY; adb shell input swipe $((X - 125)) $Y $X $((Y - 125)) 400; sleep 2; shot 05a-volume
+note "Volume before: $BEFORE, after the turn: $(loud)"; if [ "$BEFORE" != "$(loud)" ]; then pass "turning the ring changes the volume"; else fail "turning the ring changes the volume"; fi
+expect "turning does not change the widget" 'content-desc="(Play|Pause)\.' "$(ui)"
+adb shell input swipe $((X + 50)) $Y $((X - 60)) $Y 150; sleep 2; if ui | grep -qE 'content-desc="(Play|Pause)\.'; then fail "a swipe on the artwork changes the widget"; else pass "a swipe on the artwork changes the widget"; fi
+adb shell input swipe $X $Y $X $Y 1200; sleep 1; shot 05a-widgets; expect "a long touch opens the list" 'content-desc="Music"' "$(ui)"; part "Music" 50 50; expect "and music can be chosen again" 'content-desc="(Play|Pause)\.' "$(ui)"
+# The dial, the light around the edge and the waves, all at once. An emulator draws far more slowly than the unit, so this is only noted.
+adb shell dumpsys gfxinfo $PKG reset >/dev/null; for i in 1 2 3 4 5 6; do fix 20; done; shot 05b-home
+note "Home drawing: $(adb shell dumpsys gfxinfo $PKG | grep -E 'Total frames|Janky|percentile' | tr '\n' ' ')"
 # The music screen. It is not open to other apps, so it is started as root.
 adb shell am start -W -n $PKG/.MusicActivity >/dev/null; sleep 2; shot 05c-music; expect "the music screen opens" 'text="Energetic"' "$(ui)"
-MUSICMEM=$(adb shell dumpsys meminfo $PKG | grep -m1 -E "TOTAL" | grep -oE '[0-9]+' | head -1); note "Memory with the music screen over the road: ${MUSICMEM} KB"
+MUSICMEM=$(adb shell dumpsys meminfo $PKG | grep -m1 -E "TOTAL" | grep -oE '[0-9]+' | head -1); note "Memory with the music screen over the home screen: ${MUSICMEM} KB"
 adb shell input keyevent 4; sleep 1
 # The full map. It is not open to other apps, so it is started as root.
 adb shell am start -W -n $PKG/.MapActivity >/dev/null; sleep 4; shot 06b-map
@@ -136,8 +150,8 @@ sleep 5; note "Trip: $(prefs | grep trip | tr '\n' ' ')"; expect "the trip is sa
 # This emulator repeats the last position for ever, so GPS itself is switched off to make the speed old.
 # Android 9 switches GPS through this list; writing location_mode alone changes nothing there.
 adb shell settings put secure location_providers_allowed -gps; sleep 7
-S=$(ui); expect "old speed is not shown" 'text="–"' "$S"; expect "and the reason is given" "Location is switched off" "$S"
-note "With GPS off: $(grep -oE 'text="[^"]*"' <<< "$S" | grep -v '""' | sed -n 4,7p | tr '\n' ' ') providers: $(adb shell settings get secure location_providers_allowed)"
+S=$(ui); expect "old speed is not shown" 'Speed not known' "$S"; expect "and the reason is given" "Location is switched off" "$S"
+note "With GPS off: $(grep -oE 'content-desc="[^"]*"' <<< "$S" | grep -v '""' | head -4 | tr '\n' ' ') providers: $(adb shell settings get secure location_providers_allowed)"
 adb shell am start -W -n $PKG/.MapActivity >/dev/null; sleep 2; tap "Search places"; sleep 1
 adb shell input text "gulbarg"; sleep 3; expect "search works without internet and forgives spelling" 'text="Gulberg"' "$(ui)"; shot 06d-search
 # The name in a result is smaller than the row around it, so tap() would skip it as half-scrolled.
@@ -163,7 +177,7 @@ press() {
   if [ -z "$b" ]; then fail "text not found: $1"; return 1; fi
   read -r x1 y1 x2 y2 <<< "$b"; adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2)); sleep 1
 }
-press "This drive"; shot 12-drive; expect "the trip card opens the drives" "Average speed" "$(ui)"
+part "Speed" 50 91; shot 12-drive; expect "the trip on the dial opens the drives" "Average speed" "$(ui)"
 tap "Start a new drive"; tap "Tap again to confirm"; sleep 1
 expect "the finished drive is filed" "^[0-9]+,[0-9]+,[1-9].*,end" "$(adb shell run-as $PKG cat /data/data/$PKG/files/drives.csv)"
 tap "History"; shot 13-history; expect "and listed" "Finished drives" "$(ui)"
@@ -186,7 +200,7 @@ adb shell am start -n $PKG/.HomeActivity >/dev/null; sleep 2
 
 adb shell cmd package set-home-activity $PKG/.HomeAlias >/dev/null 2>&1
 if home_now | grep -q "$PKG"; then fail "Raah became home without being asked"; else pass "installing Raah does not change the home screen"; fi
-tap "Raah settings"; tap "Home screen"; tap "Make Raah the home screen"; sleep 2; shot 07-choose-home
+raah; tap "Home screen"; tap "Make Raah the home screen"; sleep 2; shot 07-choose-home
 adb shell cmd package set-home-activity $PKG/.HomeAlias >/dev/null; adb shell input keyevent 3; sleep 2
 if home_now | grep -q "$PKG"; then pass "Raah can be the home screen"; else fail "home is $(home_now)"; fi
 
@@ -204,13 +218,13 @@ tap "All apps"; sleep 1; shot 09-apps; expect "the original home is in All apps"
 adb shell input keyevent 3; sleep 2
 
 # Open an app after the welcome: Settings plays the part of Open Headunit.
-tap "Raah settings"; tap "Your apps"
+raah; tap "Your apps"
 B=$(ui | grep -oE 'text="(Choose an app|[^"]*\(change\))"[^>]*bounds="[^"]*"' | tail -1 | grep -oE '[0-9]+' | tail -4 | xargs)
 read -r x1 y1 x2 y2 <<< "$B"; adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2)); sleep 2
 tap "Settings"; tap "Welcome"; tap "Settings"
 expect "an app can be chosen to open by itself" 'autostart">headunit' "$(prefs)"
 adb shell input keyevent 3; sleep 2; key_off_on; sleep 8; wait_front "the chosen app opens after the welcome" com.android.settings 20
-adb shell input keyevent 3; sleep 2; tap "Raah settings"; tap "Welcome"; tap "Stay on Raah"
+adb shell input keyevent 3; sleep 2; raah; tap "Welcome"; tap "Stay on Raah"
 
 note "Car log: $(journal | tail -22 | sed -E 's/^.{16}//' | tr '\n' '~')"
 MEM=$(adb shell dumpsys meminfo $PKG | grep -m1 -E "TOTAL" | grep -oE '[0-9]+' | head -1)
@@ -229,13 +243,13 @@ expect "the settings survive a restart" 'accent">zafran' "$(prefs)"
 sleep 8; adb logcat -c; adb shell am crash $PKG; sleep 5
 same_home "after a crash the original home is back"; shot 11-after-crash
 adb shell am start -W -n $PKG/.HomeActivity >/dev/null; sleep 3
-tap "Raah settings"; tap "Home screen"; expect "the crash is explained" "stepped aside" "$(ui)"
+raah; tap "Home screen"; expect "the crash is explained" "stepped aside" "$(ui)"
 tap "Make Raah the home screen"; sleep 2; adb shell cmd package set-home-activity $PKG/.HomeAlias >/dev/null; sleep 9
 for i in 1 2 3; do adb shell am force-stop $PKG; sleep 1; adb shell am start -n $PKG/.HomeActivity >/dev/null; sleep 3; done
 same_home "after three failed starts the original home is back"
-tap "Raah settings"; tap "Home screen"; tap "Make Raah the home screen"; sleep 2; adb shell cmd package set-home-activity $PKG/.HomeAlias >/dev/null
+raah; tap "Home screen"; tap "Make Raah the home screen"; sleep 2; adb shell cmd package set-home-activity $PKG/.HomeAlias >/dev/null
 adb shell am start -n $PKG/.HomeActivity >/dev/null; sleep 3
-tap "Raah settings"; tap "Home screen"; tap "Put the original home screen back"; sleep 2
+raah; tap "Home screen"; tap "Put the original home screen back"; sleep 2
 same_home "the put-back button restores the original home"
 adb uninstall $PKG >/dev/null; sleep 4
 same_home "uninstalling leaves the original home screen"
@@ -246,7 +260,7 @@ if unexpected_crashes "$OUT/logcat.txt" > "$OUT/crash.txt"; then
   fail "the app crashed"; note "$(head -20 "$OUT/crash.txt" | tr '\n' '~')"
 else pass "no unexpected crashes"; fi
 # Two screens as text in the log, because not every reader can download the results file.
-for f in 05b-road 08-welcome; do echo "IMAGE-BEGIN $f"; base64 -w 4000 "$OUT/$f.png"; echo "IMAGE-END"; done
+for f in 05b-home 08-welcome; do echo "IMAGE-BEGIN $f"; base64 -w 4000 "$OUT/$f.png"; echo "IMAGE-END"; done
 while read -r m; do fail "$m"; done < "$MISSING"
 echo "::notice title=Raah on Android 9::${SUMMARY}Failures: $FAILS"
 exit $((FAILS > 0))

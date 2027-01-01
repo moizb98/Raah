@@ -246,15 +246,10 @@ class RoadView(c: Context, val sky: Sky, private val yaris: Boolean, private val
         Sky.DUSK -> intArrayOf(R.drawable.tree_broad_dusk, R.drawable.tree_round_dusk, R.drawable.tree_shrub_dusk)
         Sky.NIGHT -> intArrayOf(R.drawable.tree_broad_night, R.drawable.tree_round_night, R.drawable.tree_shrub_night)
     }.map { picture(c, it).apply { setHasMipMap(true) } }
-    private val stone = picture(c, when (sky) { Sky.DAY -> R.drawable.stone_day; Sky.DUSK -> R.drawable.stone_dusk; Sky.NIGHT -> R.drawable.stone_night })
     private val car = if (yaris) picture(c, when (sky) { Sky.DAY -> R.drawable.yaris_day; Sky.DUSK -> R.drawable.yaris_dusk; Sky.NIGHT -> R.drawable.yaris_night }) else null
     private val wheels = if (yaris) picture(c, when (sky) { Sky.DAY -> R.drawable.wheels_day; Sky.DUSK -> R.drawable.wheels_dusk; Sky.NIGHT -> R.drawable.wheels_night }) else null
     private val plate = Plate(PLATE, when (sky) { Sky.DAY -> Color.rgb(226, 227, 224); Sky.DUSK -> Color.rgb(205, 178, 160); Sky.NIGHT -> Color.rgb(142, 144, 146) }, Color.rgb(18, 19, 22), Type.sign)
 
-    /** Without the milestone in split-screen, where the trip has its own place. */
-    var milestone = true
-    /** The two posts of the home screen's sign: left, right and where they begin. They end behind the barrier and the car. */
-    var sign: FloatArray? = null
     private val plants = planting()
     private val smooth = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val tree = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -402,12 +397,7 @@ class RoadView(c: Context, val sky: Sky, private val yaris: Boolean, private val
         posts(c)
         if (sky != Sky.DAY) lamps(c)
         plants(c)
-        sign?.let { (a, b, top) ->
-            mark.style = Paint.Style.FILL
-            for (x in floatArrayOf(a, b)) { mark.color = sky.posts; c.drawRect(x - 6, top, x + 6, 366f, mark); mark.color = Color.argb(70, 255, 255, 255); c.drawRect(x - 4, top, x - 1, 366f, mark) }
-        }
         if (beams.colorFilter != null) for (w in waves) w.draw(c, beam, beams, edge, tune, power, if (sky == Sky.DAY) 1f else 0.9f)
-        if (milestone) c.drawBitmap(stone, 0f, 320f, smooth)
         if (car != null && wheels != null) {
             c.drawBitmap(car, CAR_X, CAR_Y, smooth)
             wheel(c, wheels, 0, 0, 108, 60, 676f, 434f)

@@ -180,7 +180,7 @@ data class Camera(val at: Spot, val zoom: Double, val turn: Float) {
 }
 
 /** Draws a camera's view into a bitmap. Runs on the map thread only. */
-internal class Painter(private val file: MapFile, private val look: Look, private val density: Float, private val backdrop: Boolean, glass: Boolean) {
+internal class Painter(private val file: MapFile, private val look: Look, private val density: Float, glass: Boolean) {
     private val col = MapColours(look.night, glass)
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
@@ -189,7 +189,7 @@ internal class Painter(private val file: MapFile, private val look: Look, privat
 
     fun draw(b: Bitmap, cam: Camera) {
         val c = Canvas(b)
-        if (backdrop) c.drawColor(col.land) else c.drawColor(0, android.graphics.PorterDuff.Mode.CLEAR)
+        c.drawColor(col.land)
         val s = cam.scale(density)
         val level = if (cam.zoom < 8.6) 0 else if (cam.zoom < 12.4) 1 else 2
         val size = (WORLD shr file.tileZoom(level)).toDouble()
@@ -212,7 +212,7 @@ internal class Painter(private val file: MapFile, private val look: Look, privat
                 c.rotate(cam.turn)
                 c.translate((n.x * s).toFloat(), (n.y * s).toFloat())
                 c.scale(k, k)
-                if (!backdrop || n.tile.paths[Kind.WATER] != null || n.tile.paths[Kind.PARK] != null) c.clipRect(-1f, -1f, 4097f, 4097f)
+                if (n.tile.paths[Kind.WATER] != null || n.tile.paths[Kind.PARK] != null) c.clipRect(-1f, -1f, 4097f, 4097f)
                 draw(n.tile)
                 c.restore()
             }
@@ -391,10 +391,10 @@ internal class Painter(private val file: MapFile, private val look: Look, privat
  * picture, which is cheap. A new one is painted when the car nears the edge of it, turns, or the zoom changes.
  */
 @SuppressLint("ClickableViewAccessibility", "ViewConstructor")
-open class RoadMapView(c: Context, protected val look: Look, private val touchable: Boolean, private val backdrop: Boolean = true, private val glass: Boolean = false) : View(c) {
+open class RoadMapView(c: Context, protected val look: Look, private val touchable: Boolean, private val glass: Boolean = false) : View(c) {
     protected val density = resources.displayMetrics.density
     private val file = Maps.file(c)
-    private val painter = file?.let { Painter(it, look, density, backdrop, glass) }
+    private val painter = file?.let { Painter(it, look, density, glass) }
     private val main = Handler(Looper.getMainLooper())
     private class Picture(val bitmap: Bitmap, var camera: Camera)
     private var front: Picture? = null
@@ -569,7 +569,7 @@ open class RoadMapView(c: Context, protected val look: Look, private val touchab
         spare = null
         Maps.worker.execute {
             val done = try {
-                (target ?: Bitmap.createBitmap(w, h, if (backdrop) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888)).also { ready.draw(it, cam) }
+                (target ?: Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565)).also { ready.draw(it, cam) }
             } catch (e: Exception) {
                 Log.w("RaahMap", "not painted", e)
                 null
@@ -598,7 +598,7 @@ open class RoadMapView(c: Context, protected val look: Look, private val touchab
         paintIfNeeded()
         val p = front
         if (p == null) {
-            if (backdrop) ground(c, land)
+            ground(c, land)
         } else {
             val now = camera.scale(density)
             val a = Math.toRadians(camera.turn.toDouble())
@@ -609,7 +609,7 @@ open class RoadMapView(c: Context, protected val look: Look, private val touchab
             m.postScale(s, s)
             m.postRotate(camera.turn - p.camera.turn)
             m.postTranslate((width / 2 + dx * cos(a) - dy * sin(a)).toFloat(), (height / 2 + dx * sin(a) + dy * cos(a)).toFloat())
-            if (backdrop) ground(c, land)
+            ground(c, land)
             paste(c, p.bitmap, m)
         }
         pin?.let { screen(it).let { (x, y) -> drawPin(c, x, y) } }
@@ -652,11 +652,11 @@ open class RoadMapView(c: Context, protected val look: Look, private val touchab
 }
 
 /**
- * The small live map for the home screen. A tap opens the full map. [corner] rounds it off; without [backdrop] only the
- * roads and names are drawn, on whatever lies behind. It redraws only when a new position arrives.
+ * The small live map beside another app in split-screen. A tap opens the full map. It redraws only when a new position
+ * arrives.
  */
 @SuppressLint("ViewConstructor")
-class MapCardView(private val a: Activity, look: Look, corner: Int = 18, private val backdrop: Boolean = true) : RoadMapView(a, look, false, backdrop) {
+class MapCardView(private val a: Activity, look: Look) : RoadMapView(a, look, false) {
     private val small = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11 * density; color = MapColours(look.night).soft }
     private val message = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 18 * density; color = MapColours(look.night).text; textAlign = Paint.Align.CENTER; typeface = Ui.MEDIUM }
     private val band = Paint().apply { color = MapColours(look.night).land; alpha = 205 }
@@ -664,7 +664,7 @@ class MapCardView(private val a: Activity, look: Look, corner: Int = 18, private
     init {
         carHeight = 0.62f
         outlineProvider = object : ViewOutlineProvider() {
-            override fun getOutline(v: View, o: Outline) = o.setRoundRect(0, 0, v.width, v.height, corner * density)
+            override fun getOutline(v: View, o: Outline) = o.setRoundRect(0, 0, v.width, v.height, 18 * density)
         }
         clipToOutline = true
         contentDescription = "Map. Opens the full map and the search."
@@ -683,7 +683,7 @@ class MapCardView(private val a: Activity, look: Look, corner: Int = 18, private
         // The credit must always be readable, so on a narrow card it takes the shorter form.
         val credit = if (w + 24 * density < width) Maps.CREDIT else "© OpenStreetMap"
         val cw = small.measureText(credit)
-        if (backdrop) c.drawRect(width - cw - 20 * density, height - 17 * density, width.toFloat(), height.toFloat(), band)
+        c.drawRect(width - cw - 20 * density, height - 17 * density, width.toFloat(), height.toFloat(), band)
         c.drawText(credit, width - cw - 12 * density, height - 5 * density, small)
     }
 }

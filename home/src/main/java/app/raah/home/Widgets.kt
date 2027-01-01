@@ -551,7 +551,7 @@ class SongPanel(deck: Deck) : Gauge(deck, MIDDLE_WIDE, MIDDLE_HIGH) {
 
 /** The live map without its own ground or corners: it is cut to the shape of the glass. */
 @SuppressLint("ViewConstructor")
-class GlassMap(private val deck: Deck, private val wide: Boolean) : RoadMapView(deck.a, Look(true, deck.accent), false, true, true), Piece {
+class GlassMap(private val deck: Deck, private val wide: Boolean) : RoadMapView(deck.a, Look(true, deck.accent), false, true), Piece {
     private val pen = Pen()
     private val shape = Path()
     private val cut = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
