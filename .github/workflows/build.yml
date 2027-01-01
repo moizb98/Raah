@@ -139,8 +139,6 @@ jobs:
       - run: |
           ./gradlew --no-daemon :home:assembleDebug :app:assembleDebug
           cp home/build/outputs/apk/debug/home-debug.apk /tmp/new.apk; cp app/build/outputs/apk/debug/app-debug.apk /tmp/song.apk
-          git fetch -q --depth 1 origin 8d3e0d363531585f797aadaefae799ba30180d32
-          git worktree add -q /tmp/old FETCH_HEAD && cd /tmp/old && ./gradlew --no-daemon :home:assembleDebug && cp home/build/outputs/apk/debug/home-debug.apk /tmp/old.apk
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 28
@@ -150,7 +148,6 @@ jobs:
           disable-animations: false
           emulator-options: -skin 1280x720 -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
-            bash scripts/stress.sh /tmp/old.apk before 0
             bash scripts/stress.sh /tmp/new.apk lite 1
             bash scripts/stress.sh /tmp/new.apk moving 0
       - uses: actions/upload-artifact@v5
