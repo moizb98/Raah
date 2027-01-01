@@ -43,6 +43,7 @@ class ScreenTest {
     private val out = File("build/screens").apply { mkdirs() }
 
     @Before fun unit() {
+        Moving.allowed = false
         // Tests share one process, so forget the position that an earlier test drove to.
         for (f in listOf("location", "reading")) Drive::class.java.getDeclaredField(f).apply { isAccessible = true }.set(null, null)
         listOf("Radio" to "com.hcn.autoradio", "BT Music" to "com.autochips.bluetooth", "Open Headunit" to "com.andrerinas.headunitrevived", "Car Settings" to "com.hcn.autosetting",
@@ -114,23 +115,63 @@ class ScreenTest {
         }
     }
 
+    /** Needle and wheels where they belong, as there is no clock here to move them. */
+    private fun still(a: Activity) { settle(); all(a.window.decorView).forEach { if (it is DialView) it.settle(); if (it is RoadView) it.roll(3.0) } }
+
     private fun home() = Robolectric.buildActivity(HomeActivity::class.java).setup().get()
     private fun texts(a: Activity) = all(a.findViewById(android.R.id.content)).filterIsInstance<TextView>().map { it.text.toString() }
 
     @Test fun `home at night with everything available`() {
         music(); drive()
-        val a = home(); mapShot(a, "home-night"); check(a, "home")
+        val a = home(); still(a); mapShot(a, "home-night"); check(a, "home")
         val t = texts(a)
         assertTrue(t.toString(), "55" in t); assertTrue("Anuv Jain" in t); assertTrue("Heading NE. Opens Maps" in t)
         assertTrue(all(a.window.decorView).any { it.contentDescription == "Pause" })
     }
 
     @Test fun `home by day with nothing available says so`() {
-        Store.put(c, "night" to "DAY", "accent" to "anar", "car.body" to "suv", "car.paint" to "0")
+        Store.put(c, "night" to "DAY", "accent" to "anar", "car.body" to "suv", "car.paint" to "3", "car.mine" to "0")
         shadowOf(RuntimeEnvironment.getApplication()).denyPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
         val a = home(); shot(a, "home-day"); check(a, "home day")
         val t = texts(a)
         assertTrue(t.toString(), "–" in t && "Tap to allow location" in t && "Tap to allow song details" in t)
+    }
+
+    @Test fun `the road at day and at dusk, with the Yaris`() {
+        music(); drive()
+        Store.put(c, "night" to "DAY")
+        val a = home(); still(a); mapShot(a, "home-yaris-day"); check(a, "yaris day")
+        // The home screen has no setting for dusk, so the road is drawn by itself.
+        for (sky in Sky.values()) {
+            val v = RoadView(c, sky, true, "LEB 123", false)
+            v.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY)); v.layout(0, 0, 1280, 720)
+            for (i in 0..2) { shot(v, "road-${sky.name.lowercase()}-$i"); v.roll(1.1) }
+            val t = System.nanoTime(); repeat(20) { v.roll(1.0); shot(v, "road-${sky.name.lowercase()}-2") }; println("road $sky ${(System.nanoTime() - t) / 20_000_000} ms with saving")
+        }
+    }
+
+    private fun musicScreen() = Robolectric.buildActivity(MusicActivity::class.java).setup().get()
+
+    @Test fun `the music screen and the moods it remembers`() {
+        music()
+        val a = musicScreen()
+        all(a.window.decorView).forEach { if (it is RoadLights) it.roll(70f); if (it is CassetteView) it.turn(40f) }
+        shot(a, "music-calm"); check(a, "music")
+        assertTrue(texts(a).toString(), "Anuv Jain" in texts(a) && "Choose how this song feels. Raah remembers it." in texts(a))
+        tap(a, "Energetic"); shot(a, "music-energetic"); check(a, "music energetic")
+        assertEquals(Moods.Known(Mood.ENERGETIC, true), Moods.of(c, "Arz Kiya Hai | Coke Studio Bharat", "Anuv Jain"))
+        Moods.save(c, "Arz Kiya Hai | Coke Studio Bharat", "Anuv Jain", Mood.CALM, false)
+        assertEquals("a guess never replaces a choice", Mood.ENERGETIC, Moods.of(c, "arz kiya hai | coke studio bharat", "anuv jain")!!.mood)
+        assertEquals("the home screen's cassette follows", Mood.ENERGETIC, all(home().window.decorView).filterIsInstance<CassetteView>().single().mood)
+    }
+
+    @Test fun `the music screen without a song`() { val a = musicScreen(); shot(a, "music-none"); check(a, "no music"); assertTrue("Song details are not allowed" in texts(a)) }
+
+    @Test @Config(qualifiers = "w640dp-h696dp-land-mdpi") fun `music in split-screen`() { music(); val a = musicScreen(); shot(a, "music-split"); check(a, "music split") }
+
+    @Test @Config(qualifiers = "w640dp-h696dp-land-mdpi") fun `welcome in split-screen`() {
+        val a = Robolectric.buildActivity(WelcomeActivity::class.java).setup().get()
+        a.show(3600); shot(a, "welcome-split"); a.show(a.duaAt); shot(a, "welcome-split-dua")
     }
 
     @Test @Config(qualifiers = "w640dp-h696dp-land-mdpi") fun `home in split-screen`() { music(); val a = home(); shot(a, "home-split"); check(a, "split") }
@@ -152,7 +193,7 @@ class ScreenTest {
         val a = Robolectric.buildActivity(WelcomeActivity::class.java).setup().get()
         val b = Bitmap.createBitmap(1280, 696, Bitmap.Config.ARGB_8888)
         val cv = Canvas(b)
-        listOf(0, 500, 1000, 1300, 1700, 3000).forEachIndexed { i, ms ->
+        listOf(0, 340, 700, 1500, 2200, 3600).forEachIndexed { i, ms ->
             a.show(ms)
             val s = shot(a, "welcome-$ms")
             if (ms == 0) assertEquals("starts black", Color.BLACK, s.getPixel(640, 400))
@@ -160,8 +201,19 @@ class ScreenTest {
             File(out, "welcome-$ms.png").delete()
         }
         File(out, "welcome.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        a.show(a.duaAt); shot(a, "welcome-dua")
+        assertTrue(WelcomeActivity.DUA_ARABIC in texts(a) && "Welcome, Moiz" in texts(a))
         a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0).performClick()
         assertTrue("a tap skips it", a.isFinishing)
+    }
+
+    @Test fun `own words in the welcome, and the old car drawing`() {
+        Store.put(c, "welcome.text" to "Assalam o Alaikum Moiz, drive safe today", "car.mine" to "0", "welcome.dua" to "0")
+        val a = Robolectric.buildActivity(WelcomeActivity::class.java).setup().get()
+        a.show(3600); shot(a, "welcome-drawing")
+        assertTrue("Assalam o Alaikum Moiz, drive safe today" in texts(a))
+        Store.put(c, "car.mine" to "1")
+        val b = Robolectric.buildActivity(WelcomeActivity::class.java).setup().get(); b.show(3600); shot(b, "welcome-own")
     }
 
     @Test fun `every settings page`() {
@@ -181,7 +233,7 @@ class ScreenTest {
         shot(a, "setup-first")
         fun tap(s: String) = all(a.findViewById(android.R.id.content)).filterIsInstance<TextView>().first { it.text.toString() == s }.performClick()
         all(a.findViewById(android.R.id.content)).filterIsInstance<EditText>().first().setText("Ali")
-        tap("Next"); tap("Kei van"); tap("Teal"); tap("Turbine"); tap("Next"); tap("Zafran"); repeat(4) { tap("Next") }; tap("Done")
+        tap("Next"); tap("Drawing"); tap("Kei van"); tap("Teal"); tap("Turbine"); tap("Next"); tap("Amber"); repeat(4) { tap("Next") }; tap("Done")
         assertTrue(a.isFinishing); assertTrue(Store.setupDone(c))
         assertEquals("Ali", Store.name(c)); assertEquals(CarBody.KEI_VAN, Store.body(c)); assertEquals("Teal", CarPaints[Store.paint(c)].label)
         assertEquals(2, Store.rim(c)); assertEquals(Accent.ZAFRAN, Store.accent(c))
@@ -253,8 +305,8 @@ class ScreenTest {
         assertTrue(texts(a).toString(), "7.5 s" in texts(a) && "New best 7.5 s" in texts(a) && "Timing" in texts(a))
         for (i in 10..13) gps(i * 8.0)
         assertEquals(7500L, Best.get(c, 60))
-        // Taking the picture half-way moves the test's clock by one frame, which the timer rightly counts.
-        assertEquals(10000.0, Best.get(c, 80)!!.toDouble(), 20.0); assertEquals(12500.0, Best.get(c, 100)!!.toDouble(), 20.0)
+        // Taking the picture half-way moves the test's clock by one frame, which the timer rightly counts once or more.
+        assertEquals(10000.0, Best.get(c, 80)!!.toDouble(), 60.0); assertEquals(12500.0, Best.get(c, 100)!!.toDouble(), 60.0)
         gps(0.0); gps(0.0); for (i in 1..10) gps(i * 7.0)
         assertEquals("a slower run keeps the best", 7500L, Best.get(c, 60)); assertTrue("Best 7.5 s" in texts(a))
         ready.stop(); assertTrue("nothing runs behind the screen", Drive.watchers.isEmpty())

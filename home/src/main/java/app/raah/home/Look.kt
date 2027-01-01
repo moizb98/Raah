@@ -20,12 +20,12 @@ import kotlin.math.roundToInt
 
 /** Our own accent colours. Each has a lighter shade for night and a deeper one that stays readable by day. */
 enum class Accent(val key: String, val label: String, private val night: Int, private val day: Int) {
-    FEROZA("feroza", "Feroza", 0xFF45D0C4.toInt(), 0xFF00756D.toInt()),
-    ZAFRAN("zafran", "Zafran", 0xFFF7B23B.toInt(), 0xFF8F5A00.toInt()),
-    ANAR("anar", "Anar", 0xFFFF7A7F.toInt(), 0xFFB3243A.toInt()),
-    NEEM("neem", "Neem", 0xFF9AD45F.toInt(), 0xFF3F7112.toInt()),
-    NEELA("neela", "Neela", 0xFF7FB2FF.toInt(), 0xFF1F57B8.toInt()),
-    CHANDI("chandi", "Chandi", 0xFFD5DEE6.toInt(), 0xFF44525E.toInt());
+    FEROZA("feroza", "Teal", 0xFF45D0C4.toInt(), 0xFF00756D.toInt()),
+    ZAFRAN("zafran", "Amber", 0xFFF7B23B.toInt(), 0xFF8F5A00.toInt()),
+    ANAR("anar", "Coral", 0xFFFF7A7F.toInt(), 0xFFB3243A.toInt()),
+    NEEM("neem", "Green", 0xFF9AD45F.toInt(), 0xFF3F7112.toInt()),
+    NEELA("neela", "Blue", 0xFF7FB2FF.toInt(), 0xFF1F57B8.toInt()),
+    CHANDI("chandi", "Silver", 0xFFD5DEE6.toInt(), 0xFF44525E.toInt());
 
     fun colour(night: Boolean) = if (night) this.night else this.day
 
@@ -78,11 +78,37 @@ data class Look(val night: Boolean, val accent: Int) {
             if (p.screenBrightness != want) { p.screenBrightness = want; a.window.attributes = p }
         }
 
+        /** The light outside, for the road on the home screen. */
+        fun sky(c: Context): Sky {
+            val at = Drive.location
+            return Sky.now(Store.nightMode(c), System.currentTimeMillis(), at?.latitude ?: LAT, at?.longitude ?: LON, headlights(c))
+        }
+
         fun now(c: Context): Look {
             val at = Drive.location
             val n = isNight(Store.nightMode(c), System.currentTimeMillis(), at?.latitude ?: LAT, at?.longitude ?: LON, headlights(c))
             return Look(n, Store.accent(c).colour(n))
         }
+    }
+}
+
+/**
+ * Raah's own letters. Barlow was drawn after road signs and number plates, and Amiri Quran is made for Quranic text.
+ * Both are free to include (SIL Open Font License, see assets/fonts-licence.txt).
+ */
+object Type {
+    var sign: Typeface = Typeface.DEFAULT; private set
+    var signBold: Typeface = Typeface.DEFAULT_BOLD; private set
+    var body: Typeface = Typeface.DEFAULT; private set
+    var medium: Typeface = Typeface.DEFAULT_BOLD; private set
+
+    fun load(c: Context) = try {
+        sign = c.resources.getFont(R.font.barlow_condensed_medium)
+        signBold = c.resources.getFont(R.font.barlow_condensed_semibold)
+        body = c.resources.getFont(R.font.barlow_regular)
+        medium = c.resources.getFont(R.font.barlow_medium)
+    } catch (_: Exception) {
+        // The unit's own letters then stay in use.
     }
 }
 
@@ -97,7 +123,7 @@ class Ui(private val a: Activity, val look: Look) {
         text = s
         textSize = size
         setTextColor(color)
-        if (bold) typeface = MEDIUM
+        typeface = if (bold) MEDIUM else Type.body
     }
 
     fun oneLine(t: TextView) = t.apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
@@ -144,7 +170,7 @@ class Ui(private val a: Activity, val look: Look) {
     }
 
     companion object {
-        val MEDIUM: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        val NUMBERS: Typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+        val MEDIUM get() = Type.medium
+        val NUMBERS get() = Type.sign
     }
 }

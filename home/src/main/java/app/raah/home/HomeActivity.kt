@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.os.Bundle
@@ -32,9 +33,15 @@ class HomeActivity : Activity() {
     private var builtFor = ""
     private var ticks = 0
 
-    private lateinit var clock: TextView
-    private lateinit var date: TextView
-    private lateinit var hello: TextView
+    // Some of these are only on the full screen and some only in split-screen.
+    private var clock: TextView? = null
+    private var date: TextView? = null
+    private var hello: TextView? = null
+    private var road: RoadView? = null
+    private var dial: DialView? = null
+    private var tape: CassetteView? = null
+    private var art: ImageView? = null
+    private var bar: ProgressView? = null
     private lateinit var speed: TextView
     private lateinit var speedNote: TextView
     private lateinit var chime: ChimeKey
@@ -44,12 +51,11 @@ class HomeActivity : Activity() {
     private lateinit var tripNote: TextView
     private lateinit var title: TextView
     private lateinit var artist: TextView
-    private lateinit var art: ImageView
-    private lateinit var bar: ProgressView
     private lateinit var playKey: GlyphView
     private lateinit var needle: GlyphView
     private lateinit var heading: TextView
-    private var car: CarView? = null
+    /** The things that slide in when the home screen appears after the key was turned. */
+    private var entering: List<Pair<View, Int>> = emptyList()
     /** What the owner last asked for, shown until the unit confirms it. */
     private var wanted: Boolean? = null
     private var wantedAt = 0
@@ -85,10 +91,15 @@ class HomeActivity : Activity() {
         handler.removeCallbacks(tick)
         handler.post(tick)
         Starter.homeShown(this)
+        // Once the start is over, so that it does not slow anything down. The words are usually made already.
+        handler.postDelayed(speech, 8000)
     }
+
+    private val speech = Runnable { if (Store.welcome(this) && Store.speakWelcome(this)) Voice.prepare(this) }
 
     override fun onStop() {
         handler.removeCallbacks(tick)
+        handler.removeCallbacks(speech)
         super.onStop()
     }
 
@@ -109,38 +120,163 @@ class HomeActivity : Activity() {
         val look = Look.now(this)
         Look.dim(this, look.night)
         val cfg = resources.configuration
-        val key = "$look ${cfg.screenWidthDp}x${cfg.screenHeightDp}"
+        val sky = Look.sky(this)
+        val key = "$look $sky ${cfg.screenWidthDp}x${cfg.screenHeightDp}"
         if (key == builtFor) return
         builtFor = key
         ui = Ui(this, look)
-        window.statusBarColor = look.back
-        window.navigationBarColor = look.back
-        window.decorView.systemUiVisibility = if (look.night) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-        setContentView(build(cfg.screenWidthDp, cfg.screenHeightDp))
+        clock = null; date = null; hello = null; road = null; dial = null; tape = null; art = null; bar = null
+        entering = emptyList()
+        val full = cfg.screenWidthDp >= 900 && cfg.screenHeightDp >= 560
+        val bars = if (full) BARS.getValue(sky) else look.back
+        window.statusBarColor = bars
+        window.navigationBarColor = bars
+        window.decorView.systemUiVisibility = if (look.night || (full && sky == Sky.NIGHT)) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        setContentView(if (full) scene(sky) else build(cfg.screenWidthDp, cfg.screenHeightDp))
         refresh()
+        if (fresh && full && !Store.lite(this) && Moving.allowed) enter()
+        fresh = false
     }
 
     // ------------------------------------------------------------ building the screen
 
+    private var fresh = true
+
+    /** One road picture fills the screen, and everything stands in it: no boxes, only things. */
+    private fun scene(sky: Sky): View {
+        val a = this
+        val lite = Store.lite(a)
+        val night = Look(true, Store.accent(a).colour(true))
+        val dark = Ui(a, night)
+        val board = Board(a)
+        fun words(size: Float, colour: Int, face: android.graphics.Typeface = Type.sign) = ui.oneLine(ui.text("", size, colour)).apply { typeface = face; includeFontPadding = false }
+
+        val yaris = Store.yaris(a)
+        road = RoadView(a, sky, yaris, Store.plate(a), lite).also { board.fill(it) }
+        val car: View = if (yaris) View(a) else CarView(a, ui.look).apply { carShare = 0.9f }
+        car.contentDescription = "Your car. Opens its settings."
+        car.setOnClickListener { settings(SetupActivity.CAR) }
+        if (yaris) board.put(car, 690, 310, 1180, 590) else board.put(car, 690, 322, 1246, 600)
+
+        val time = ui.column().apply {
+            clock = words(104f, sky.ink)
+            date = words(28f, sky.ink)
+            hello = words(22f, sky.inkSoft)
+            addView(clock); addView(date); addView(hello)
+            (date!!.layoutParams as LinearLayout.LayoutParams).bottomMargin = ui.dp(4)
+        }
+        board.put(time, 36, 22, 420, 220)
+
+        // The cassette, with the song on its label.
+        val tone = when (sky) { Sky.DAY -> Color.WHITE; Sky.DUSK -> Color.rgb(236, 214, 198); Sky.NIGHT -> Color.rgb(176, 180, 188) }
+        val cassette = CassetteView(a, Store.accent(a).colour(false), lite, tone, small = true)
+        tape = cassette; title = cassette.title; artist = cassette.artist
+        cassette.setOnClickListener { openMusic() }
+        board.put(cassette, 430, 20, 750, 224)
+        fun key(g: Glyph, label: String, tap: () -> Unit) = GlyphView(a, g, if (g == Glyph.PLAY) night.onAccent else Color.WHITE).apply {
+            background = ui.touch(if (g == Glyph.PLAY) night.accent else GLASS, 34)
+            contentDescription = label
+            setOnClickListener { tap() }
+        }
+        val before = key(Glyph.PREVIOUS, "Previous song") { Music.previous(a) }
+        playKey = key(Glyph.PLAY, "Play") { playPause() }
+        val after = key(Glyph.NEXT, "Next song") { Music.next(a) }
+        board.put(before, 430, 231, 524, 299); board.put(playKey, 534, 231, 646, 299); board.put(after, 656, 231, 750, 299)
+
+        // The motorway sign: the live map, and Directions below it.
+        val sign = View(a).apply { background = SignPanel(sky) }
+        board.put(sign, 850, 18, 1254, 304)
+        road!!.sign = floatArrayOf(900f, 1204f, 300f)
+        val map = MapCardView(a, ui.look, 8)
+        board.put(map, 862, 30, 1242, 216)
+        val way = ui.line().apply {
+            background = ui.touch(Color.TRANSPARENT, 8)
+            setPadding(ui.dp(8), 0, ui.dp(8), 0)
+            needle = GlyphView(a, Glyph.NEEDLE, Color.WHITE)
+            addView(needle, LinearLayout.LayoutParams(ui.dp(50), ui.dp(50)).apply { rightMargin = ui.dp(12) })
+            heading = words(20f, Color.rgb(206, 222, 240))
+            addView(ui.column().apply { addView(words(32f, Color.WHITE, Type.signBold).apply { text = "Directions" }); addView(heading) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            setOnClickListener { directions() }
+        }
+        board.put(way, 862, 222, 1242, 294)
+
+        // The speed dial.
+        val face = FrameLayout(a).apply {
+            dial = DialView(a, night.accent, lite)
+            addView(dial, MATCH_PARENT, MATCH_PARENT)
+            speed = words(112f, Color.WHITE).apply { gravity = Gravity.CENTER }
+            addView(speed, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ui.dp(62) })
+            addView(words(20f, night.soft).apply { text = "km/h"; gravity = Gravity.CENTER }, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ui.dp(172) })
+            speedNote = words(16f, night.soft).apply { gravity = Gravity.CENTER }
+            addView(speedNote, FrameLayout.LayoutParams(ui.dp(172), WRAP_CONTENT, Gravity.CENTER_HORIZONTAL).apply { topMargin = ui.dp(194) })
+            setOnClickListener { if (!Drive.allowed(a)) settings(SetupActivity.PERMISSIONS) else SportActivity.open(a) }
+            chime = ChimeKey(a, night)
+            addView(chime, FrameLayout.LayoutParams(ui.dp(88), ui.dp(70), Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = ui.dp(10) })
+        }
+        board.put(face, 222, 306, 522, 606)
+
+        // The milestone at the roadside, with the trip painted on it.
+        val stone = if (sky == Sky.NIGHT) Color.rgb(28, 28, 30) else Color.rgb(34, 32, 30)
+        val trip = ui.column().apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            tripTitle = words(23f, stone, Type.signBold)
+            tripKm = words(46f, stone, Type.signBold)
+            tripTime = words(25f, stone)
+            tripNote = words(20f, stone).apply { maxLines = 2; gravity = Gravity.CENTER }
+            addView(tripTitle, LinearLayout.LayoutParams(WRAP_CONTENT, ui.dp(28)).apply { topMargin = ui.dp(38) })
+            addView(tripKm, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = ui.dp(20) })
+            addView(tripTime, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = ui.dp(6) })
+            addView(tripNote, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = ui.dp(8) })
+            setPadding(ui.dp(6), 0, ui.dp(6), 0)
+            tripTaps()
+        }
+        board.put(trip, 16, 342, 184, 590)
+
+        val dock = dock(Apps.SHORTCUTS, true).apply { background = ui.shape(GLASS, 20); setPadding(ui.dp(6), ui.dp(5), ui.dp(6), ui.dp(5)) }
+        board.put(dock, 16, 614, 1264, 702)
+
+        entering = listOf(time to UP, cassette to UP, before to UP, playKey to UP, after to UP, face to LEFT, trip to STAY, dock to DOWN)
+        return board
+    }
+
+    /** The cards come in one after the other, and the needle sweeps once around the dial, as in many cars at the start. */
+    private fun enter() {
+        entering.forEachIndexed { i, (v, from) ->
+            v.alpha = 0f
+            when (from) { UP -> v.translationY = -ui.dp(150).toFloat(); DOWN -> v.translationY = ui.dp(110).toFloat(); LEFT -> v.translationX = -ui.dp(240).toFloat() }
+            v.animate().alpha(1f).translationX(0f).translationY(0f).setStartDelay(150L + i * 70).setDuration(620).setInterpolator(android.view.animation.DecelerateInterpolator(2f)).start()
+        }
+    }
+
+    private fun LinearLayout.tripTaps() {
+        setOnClickListener { startActivity(Intent(this@HomeActivity, TripsActivity::class.java)) }
+        setOnLongClickListener {
+            Drive.newTrip(this@HomeActivity)
+            refresh()
+            toast("New drive started")
+            true
+        }
+    }
+
+    private fun directions() {
+        val a = Apps.role(this, Apps.NAVIGATION)
+        if (a == null) settings(SetupActivity.APPS) else open(a)
+    }
+
+    /** Split-screen has no room for the road: plain cards with speed, trip, music and directions. */
     private fun build(wide: Int, high: Int): View {
-        // In split-screen there is no room for everything: the car goes first, then speed and directions.
-        val showCar = wide >= 900
         val showAll = high >= 480
         val right = ui.column()
-        if (showAll) right.addView(speedRow(), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1.05f))
+        val speed = speedRow()
+        if (showAll) right.addView(speed, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1.05f))
         right.addView(musicCard(), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1.25f).apply { topMargin = if (showAll) ui.dp(12) else 0 })
         val map = mapCard()
         if (showAll) right.addView(map, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = ui.dp(12) })
-        val middle = ui.line().apply {
-            val stage = stage()
-            if (showCar) addView(stage, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply { rightMargin = ui.dp(12) })
-            addView(right, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
-        }
         return ui.column().apply {
             setBackgroundColor(ui.look.back)
             setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12))
-            addView(middle, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-            addView(dock(if (wide >= 900) Apps.SHORTCUTS else if (wide >= 600) 3 else 1), LinearLayout.LayoutParams(MATCH_PARENT, ui.dp(92)).apply { topMargin = ui.dp(12) })
+            addView(right, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            addView(dock(if (wide >= 900) Apps.SHORTCUTS else if (wide >= 600) 3 else 1, false), LinearLayout.LayoutParams(MATCH_PARENT, ui.dp(92)).apply { topMargin = ui.dp(12) })
         }
     }
 
@@ -148,23 +284,6 @@ class HomeActivity : Activity() {
         background = ui.shape(ui.look.card)
         setPadding(ui.dp(20), ui.dp(12), ui.dp(20), ui.dp(12))
         gravity = Gravity.CENTER_VERTICAL
-    }
-
-    /** The car with the clock in its sky. */
-    private fun stage(): View = FrameLayout(this).apply {
-        car = CarView(this@HomeActivity, ui.look)
-        addView(car, MATCH_PARENT, MATCH_PARENT)
-        addView(ui.column().apply {
-            setPadding(ui.dp(26), ui.dp(14), ui.dp(26), 0)
-            clock = ui.text("", 84f).apply { typeface = Ui.NUMBERS; includeFontPadding = false }
-            date = ui.text("", 22f)
-            hello = ui.oneLine(ui.text("", 20f, ui.look.soft))
-            addView(clock)
-            addView(date)
-            addView(hello)
-        })
-        contentDescription = "Your car. Opens Raah settings."
-        setOnClickListener { settings(SetupActivity.CAR) }
     }
 
     private fun speedRow() = ui.line().apply {
@@ -192,13 +311,7 @@ class HomeActivity : Activity() {
             addView(tripTime)
             addView(tripNote)
             background = ui.touch(ui.look.card)
-            setOnClickListener { startActivity(Intent(this@HomeActivity, TripsActivity::class.java)) }
-            setOnLongClickListener {
-                Drive.newTrip(this@HomeActivity)
-                refresh()
-                toast("New drive started")
-                true
-            }
+            tripTaps()
         }, LinearLayout.LayoutParams(0, MATCH_PARENT, 0.82f).apply { leftMargin = ui.dp(12) })
     }
 
@@ -240,31 +353,29 @@ class HomeActivity : Activity() {
             })
             heading = ui.text("", 17f, ui.look.soft).apply { maxLines = 2 }
             addView(heading)
-            setOnClickListener {
-                val a = Apps.role(this@HomeActivity, Apps.NAVIGATION)
-                if (a == null) settings(SetupActivity.APPS) else open(a)
-            }
+            setOnClickListener { directions() }
         }, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply { leftMargin = ui.dp(12) })
     }
 
-    private fun dock(slots: Int) = ui.line().apply {
+    private fun dock(slots: Int, glass: Boolean) = ui.line().apply {
+        val accent = if (glass) Store.accent(this@HomeActivity).colour(true) else ui.look.accent
         fun add(v: View) = addView(v, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply { leftMargin = if (childCount == 0) 0 else ui.dp(10) })
         fun key(label: String, icon: View) = ui.column().apply {
             gravity = Gravity.CENTER
-            background = ui.touch(ui.look.card)
+            background = ui.touch(if (glass) Color.TRANSPARENT else ui.look.card)
             addView(icon, LinearLayout.LayoutParams(ui.dp(42), ui.dp(42)))
-            addView(ui.oneLine(ui.text(label, 16f)).apply { gravity = Gravity.CENTER; setPadding(ui.dp(4), ui.dp(4), ui.dp(4), 0) })
+            addView(ui.oneLine(ui.text(label, 16f, if (glass) Color.WHITE else ui.look.text)).apply { gravity = Gravity.CENTER; setPadding(ui.dp(4), ui.dp(4), ui.dp(4), 0) })
         }
         Apps.shortcuts(this@HomeActivity).take(slots).forEach { a ->
             add(key(a.label, ImageView(this@HomeActivity).apply { setImageDrawable(Apps.icon(this@HomeActivity, a)) }).apply { setOnClickListener { open(a) } })
         }
-        add(key("All apps", GlyphView(this@HomeActivity, Glyph.GRID, ui.look.accent)).apply { setOnClickListener { startActivity(Intent(this@HomeActivity, AppsActivity::class.java)) } })
-        add(key("Raah settings", GlyphView(this@HomeActivity, Glyph.SLIDERS, ui.look.accent)).apply { setOnClickListener { settings(SetupActivity.NAME) } })
+        add(key("All apps", GlyphView(this@HomeActivity, Glyph.GRID, accent)).apply { setOnClickListener { startActivity(Intent(this@HomeActivity, AppsActivity::class.java)) } })
+        add(key("Raah settings", GlyphView(this@HomeActivity, Glyph.SLIDERS, accent)).apply { setOnClickListener { settings(SetupActivity.NAME) } })
     }
 
     // ------------------------------------------------------------ live values
 
-    private fun set(t: TextView, s: String) { if (t.text.toString() != s) t.text = s }
+    private fun set(t: TextView?, s: String) { if (t != null && t.text.toString() != s) t.text = s }
 
     private fun refresh() {
         val now = Date()
@@ -283,6 +394,8 @@ class HomeActivity : Activity() {
             else -> "Waiting for GPS"
         })
         chime.refresh()
+        road?.drive(v)
+        dial?.show(v?.let { matched(it, match) }, Chime.limit(this))
         val card = TripCard.now(this)
         set(tripTitle, card.title)
         set(tripKm, card.distance)
@@ -309,14 +422,17 @@ class HomeActivity : Activity() {
             set(artist, "Tap to allow song details")
         } else if (s?.title == null) {
             set(title, if (playing) "Music is playing" else "No music playing")
-            set(artist, if (playing) "Song details not available" else "Tap to open your music app")
+            set(artist, if (playing) "Song details not available" else "Tap for the music screen")
         } else {
             set(title, s.title)
             set(artist, s.artist ?: "")
         }
-        art.visibility = if (s?.art != null) View.VISIBLE else View.GONE
-        if (s?.art != null) art.setImageBitmap(s.art)
-        bar.show(s?.positionMs, s?.lengthMs, s?.canSeek ?: false)
+        art?.visibility = if (s?.art != null) View.VISIBLE else View.GONE
+        if (s?.art != null) art?.setImageBitmap(s.art)
+        bar?.show(s?.positionMs, s?.lengthMs, s?.canSeek ?: false)
+        tape?.show(playing, s?.positionMs, s?.lengthMs)
+        tape?.contentDescription = "Music. ${title.text}. Opens the music screen."
+        tape?.mood = Moods.of(this, s?.title, s?.artist)?.mood ?: Mood.CALM
     }
 
     private fun playPause() {
@@ -329,13 +445,40 @@ class HomeActivity : Activity() {
 
     private fun openMusic() {
         if (!Music.hasAccess(this)) return settings(SetupActivity.PERMISSIONS)
-        val a = Apps.role(this, Apps.MUSIC)
-        if (a == null) settings(SetupActivity.APPS) else open(a)
+        startActivity(Intent(this, MusicActivity::class.java))
     }
 
     private fun open(a: AppEntry) { if (!Apps.open(this, a)) toast("${a.label} could not be opened") }
     private fun settings(page: Int) = startActivity(Intent(this, SetupActivity::class.java).putExtra(SetupActivity.PAGE, page))
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
+
+    companion object {
+        private val GLASS = Color.argb(200, 13, 19, 25)
+        private val BARS = mapOf(Sky.DAY to Color.rgb(188, 207, 226), Sky.DUSK to Color.rgb(226, 214, 204), Sky.NIGHT to Color.rgb(24, 38, 58))
+        private const val STAY = 0
+        private const val UP = 1
+        private const val DOWN = 2
+        private const val LEFT = 3
+    }
+}
+
+/** A plain motorway sign: a blue board with a white line along its edge. */
+class SignPanel(sky: Sky) : android.graphics.drawable.Drawable() {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val blue = when (sky) { Sky.DAY -> Color.rgb(20, 74, 140); Sky.DUSK -> Color.rgb(34, 64, 112); Sky.NIGHT -> Color.rgb(16, 52, 100) }
+    private val edge = if (sky == Sky.NIGHT) Color.rgb(196, 204, 214) else Color.rgb(238, 241, 244)
+    override fun draw(c: Canvas) {
+        val b = bounds
+        p.style = Paint.Style.FILL
+        p.color = Color.rgb(112, 118, 124); c.drawRoundRect(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat(), 18f, 18f, p)
+        p.color = blue; c.drawRoundRect(b.left + 2f, b.top + 2f, b.right - 2f, b.bottom - 2f, 16f, 16f, p)
+        p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.color = edge
+        c.drawRoundRect(b.left + 7.5f, b.top + 7.5f, b.right - 7.5f, b.bottom - 7.5f, 12f, 12f, p)
+    }
+    override fun setAlpha(a: Int) = Unit
+    override fun setColorFilter(f: android.graphics.ColorFilter?) = Unit
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
 }
 
 enum class Glyph { PLAY, PAUSE, NEXT, PREVIOUS, NEEDLE, GRID, SLIDERS }

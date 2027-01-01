@@ -139,6 +139,8 @@ object Import {
 /** The welcome sound. It plays over music without asking the music to stop, as the car test showed it can. */
 object Sound {
     private const val RATE = 44100
+    /** When the words start, in seconds after the chime. */
+    const val VOICE_AT = 1.5
     @Volatile private var turn = 0
 
     /** Our own chime, calculated here: a low note, then three soft rising ones. No sound file is used. */
@@ -176,9 +178,12 @@ object Sound {
         val app = c.applicationContext
         val kind = Store.sound(app)
         val mine = ++turn
-        if (kind == "off") return
+        val voice = Voice.sound(app)
+        if (kind == "off" && voice == null) return
         thread(name = "welcome-sound") {
-            val (rate, pcm) = (if (kind == "own") own(app) else null) ?: (RATE to chime())
+            val first = if (kind == "off") null else (if (kind == "own") own(app) else null) ?: (RATE to chime())
+            // Raah's chime is short and soft enough to speak over. The owner's own sound is heard first.
+            val (rate, pcm) = if (first == null) voice!! else if (voice == null) first else mix(first, voice, if (kind == "own") first.second.size / first.first.toDouble() else VOICE_AT)
             Thread.sleep(wait * 1000L)
             // Right after a full start the sound system may not be ready, so try for a few seconds.
             for (attempt in 1..12) {
@@ -188,6 +193,13 @@ object Sound {
             }
             Journal.add(app, "Welcome sound failed 12 times")
         }
+    }
+
+    /** Only the words, for the settings page. */
+    fun say(c: Context) {
+        val app = c.applicationContext
+        val mine = ++turn
+        thread(name = "welcome-words") { Voice.sound(app, always = true)?.let { (rate, pcm) -> playOnce(rate, pcm, mine) } }
     }
 
     private fun playOnce(rate: Int, pcm: ShortArray, mine: Int): Boolean {

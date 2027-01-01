@@ -191,4 +191,6 @@ fun levelDb(pcm: ShortArray): Double = 20 * log10(sqrt(pcm.sumOf { it.toDouble()
 // ---------------------------------------------------------------- text typed by the owner
 
 fun cleanName(s: String): String = s.replace(Regex("\\s+"), " ").trim().take(20)
+/** The welcome, as shown and spoken. */
+fun cleanWords(s: String): String = s.replace(Regex("\\s+"), " ").trim().take(80)
 fun cleanPlate(s: String): String = s.uppercase().replace(Regex("[^A-Z0-9 \\-]"), "").replace(Regex("\\s+"), " ").trim().take(10)

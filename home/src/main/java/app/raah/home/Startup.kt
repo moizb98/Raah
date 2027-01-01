@@ -156,5 +156,6 @@ class RaahApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Guard.install(this)
+        Type.load(this)
     }
 }

@@ -144,4 +144,56 @@ class LogicTest {
         assertEquals(RunTimer.Phase.LOST, lost.phase); assertTrue(lost.times.isEmpty())
         assertTrue(errorText(1000.0).contains("wrong by 0.5 s")); assertTrue(errorText(100.0).contains("0.3 s")); assertEquals("11.4 s", secondsText(11_449))
     }
+
+    @Test fun `the sky follows the sun`() {
+        val noon = 1_798_786_800_000 // 1 January 2027, 12:00 in Lahore
+        val sun = sunTimes(noon, 31.52, 74.36)!!
+        fun at(t: Long, lights: Boolean = false) = Sky.now(NightMode.AUTO, t, 31.52, 74.36, lights)
+        assertEquals(Sky.DAY, at(noon)); assertEquals(Sky.DUSK, at(sun.set - 20 * 60_000)); assertEquals(Sky.DUSK, at(sun.set + 20 * 60_000))
+        assertEquals(Sky.NIGHT, at(sun.set + 60 * 60_000)); assertEquals(Sky.DUSK, at(sun.rise)); assertEquals("headlights by day", Sky.NIGHT, at(noon, true))
+        assertEquals(Sky.DAY, Sky.now(NightMode.DAY, sun.set, 31.52, 74.36, true))
+    }
+
+    @Test fun `the road camera puts things where the pictures have them`() {
+        val p = FloatArray(2)
+        // The number plate of the rendered car, measured in the picture.
+        RoadCamera.place(-2.315, 0.0, 0.80, p); assertEquals(1077f, p[0], 2f); assertEquals(438f, p[1], 2f)
+        val plants = planting()
+        assertTrue(plants.zipWithNext().all { (a, b) -> a.x <= b.x }); assertEquals(plants.map { it.y }, planting().map { it.y })
+        assertTrue("nothing grows on the road", plants.all { it.y > 5 || it.y < -11 })
+    }
+
+    private fun wav(rate: Int, channels: Int, pcm: ShortArray, size: Int = pcm.size * 2): ByteArray {
+        val b = java.nio.ByteBuffer.allocate(44 + pcm.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        b.put("RIFF".toByteArray()).putInt(36 + size).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(channels.toShort()).putInt(rate).putInt(rate * 2 * channels).putShort((2 * channels).toShort()).putShort(16)
+        b.put("data".toByteArray()).putInt(size); pcm.forEach { b.putShort(it) }
+        return b.array()
+    }
+
+    @Test fun `spoken words are read and laid over the chime`() {
+        val (rate, one) = readWav(wav(22050, 1, ShortArray(2205) { 1000 }))!!
+        assertEquals(22050, rate); assertEquals(2205, one.size)
+        assertEquals("two channels become one", 200.toShort(), readWav(wav(16000, 2, shortArrayOf(100, 300, 100, 300)))!!.second[1])
+        assertEquals("a size that was never filled in", 2205, readWav(wav(22050, 1, ShortArray(2205), 0))!!.second.size)
+        assertNull(readWav(ByteArray(100))); assertNull(readWav(ByteArray(3)))
+        val (r, both) = mix(44100 to ShortArray(44100) { 2000 }, rate to one, 0.5)
+        assertEquals(44100, r); assertEquals(44100, both.size); assertEquals(2000, both[100].toInt()); assertEquals("softer below the words", 1900, both[22050 + 100].toInt()); assertEquals(2000, both[40000].toInt())
+        assertEquals("the words may end after the chime", 44100 + 4410, mix(44100 to ShortArray(44100), rate to one, 1.0).second.size)
+    }
+
+    @Test fun `a fast bright beat is energetic and a soft tone is calm`() {
+        fun song(beatsPerSecond: Double, tone: Double, punch: Double): Mood? {
+            val g = MoodGuess(); var t = 0.0
+            repeat(300) {
+                val since = (t * beatsPerSecond).mod(1.0)
+                val loud = 30 + punch * kotlin.math.exp(-6 * since)
+                g.add(ByteArray(1024) { i -> (128 + loud * kotlin.math.sin(2 * Math.PI * tone * i / 44100)).toInt().toByte() }, 44100, 0.05); t += 0.05
+            }
+            return g.result()
+        }
+        assertEquals(Mood.ENERGETIC, song(2.1, 2200.0, 80.0)); assertEquals(Mood.CALM, song(1.0, 500.0, 12.0))
+        val g = MoodGuess(); assertFalse("silence is not music", g.add(ByteArray(1024) { 128.toByte() }, 44100, 0.05)); assertNull(g.result())
+    }
+
+    @Test fun `words for the welcome are tidied`() { assertEquals("Drive safe, Moiz", cleanWords("  Drive   safe,\nMoiz ")); assertEquals(80, cleanWords("a".repeat(200)).length) }
 }

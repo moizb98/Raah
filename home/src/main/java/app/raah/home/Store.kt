@@ -37,9 +37,16 @@ object Store {
     fun accent(c: Context) = Accent.byKey(get(c, "accent"))
     fun nightMode(c: Context) = NightMode.values().find { it.name == get(c, "night") } ?: NightMode.AUTO
     fun headlightSwitch(c: Context) = on(c, "night.headlights", true)
-    fun lite(c: Context) = on(c, "lite", true)
+    /** Off unless chosen. With it, moving things are drawn half as often and nothing slides in. */
+    fun lite(c: Context) = on(c, "lite", false)
+    /** The owner's own Yaris on the road. A drawing or a photo can take its place. */
+    fun yaris(c: Context) = on(c, "car.mine", true) && photo(c) == null
     fun welcome(c: Context) = on(c, "welcome", true)
     fun welcomeAfter(c: Context) = int(c, "welcome.after", 0)
+    /** What the welcome says and shows. */
+    fun welcomeText(c: Context) = get(c, "welcome.text")?.takeIf { it.isNotBlank() } ?: "Welcome, ${name(c)}"
+    fun speakWelcome(c: Context) = on(c, "welcome.speak", true)
+    fun dua(c: Context) = on(c, "welcome.dua", true)
     /** "chime", "own" or "off". */
     fun sound(c: Context) = get(c, "sound", "chime")
     fun soundFile(c: Context) = File(c.filesDir, "sound.pcm")

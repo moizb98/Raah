@@ -73,13 +73,13 @@ adb exec-out screencap -p > /tmp/mycar.png; adb push /tmp/mycar.png /sdcard/myca
 # First setup, step by step, as the owner would do it.
 adb shell am start -W -n $PKG/.HomeActivity >/dev/null; sleep 4; shot 01-setup
 expect "first start opens the setup" "What should Raah call you" "$(ui)"
-tap "Next"; tap "Crossover"; expect "a car can be chosen" 'car.body">crossover' "$(prefs)"
+tap "Next"; tap "Drawing"; tap "Crossover"; expect "a car can be chosen" 'car.body">crossover' "$(prefs)"
 adb shell pm grant $PKG android.permission.ACCESS_FINE_LOCATION
 adb shell pm grant $PKG android.permission.READ_EXTERNAL_STORAGE
 adb shell cmd notification allow_listener $PKG/$PKG.MediaAccessService
 tap "Use my own photo"; tap "Internal storage"; tap "mycar.png"; sleep 3
 expect "a photo can be used" 'car.photo">1' "$(prefs)"; shot 02-photo
-tap "Drawing"; tap "Next"; tap "Zafran"; tap "Next"
+tap "My Yaris"; expect "the Yaris can be chosen" 'car.mine">1' "$(prefs)"; tap "Next"; tap "Amber"; tap "Next"
 tap "Use my own sound"; tap "Internal storage"; tap "tone.wav"; sleep 4
 expect "a sound can be used" 'sound">own' "$(prefs)"; shot 03-sound
 tap "Next"; tap "Next"; shot 04-permissions; tap "Next"; tap "Done"; sleep 3
@@ -104,6 +104,13 @@ adb shell input keyevent 4; sleep 1; for i in 1 2; do fix 20; done; label "GPS s
 fix 0; fix 0; for v in 2 4 6 8 10 12 14 16 18 20 22 24 26 28 30; do fix $v; done; shot 05-sport
 note "Sport: $(prefs | grep sport | tr '\n' ' ')"; expect "Sport saves a best time" 'sport.best.60">[0-9]{4}' "$(prefs)"
 adb shell input keyevent 4; sleep 1; for i in 1 2 3; do fix 20; done
+# The moving road, the needle and the trees, all at once. An emulator draws far more slowly than the unit, so this is only noted.
+adb shell dumpsys gfxinfo $PKG reset >/dev/null; for i in 1 2 3 4 5 6; do fix 20; done; shot 05b-road
+note "Road drawing: $(adb shell dumpsys gfxinfo $PKG | grep -E 'Total frames|Janky|percentile' | tr '\n' ' ')"
+# The music screen. It is not open to other apps, so it is started as root.
+adb shell am start -W -n $PKG/.MusicActivity >/dev/null; sleep 2; shot 05c-music; expect "the music screen opens" 'text="Energetic"' "$(ui)"
+MUSICMEM=$(adb shell dumpsys meminfo $PKG | grep -m1 -E "TOTAL" | grep -oE '[0-9]+' | head -1); note "Memory with the music screen over the road: ${MUSICMEM} KB"
+adb shell input keyevent 4; sleep 1
 # The full map. It is not open to other apps, so it is started as root.
 adb shell am start -W -n $PKG/.MapActivity >/dev/null; sleep 4; shot 06b-map
 M=$(ui); expect "the map opens with its credit" "OpenStreetMap contributors" "$M"
@@ -185,15 +192,15 @@ tap "Raah settings"; tap "Home screen"; tap "Make Raah the home screen"; sleep 2
 adb shell cmd package set-home-activity $PKG/.HomeAlias >/dev/null; adb shell input keyevent 3; sleep 2
 if home_now | grep -q "$PKG"; then pass "Raah can be the home screen"; else fail "home is $(home_now)"; fi
 
-key_off_on; wait_front "waking plays the welcome" WelcomeActivity 12; shot 08-welcome
-sleep 6; expect "the car log notes the welcome and its sound" "Welcome sound played" "$(journal)"
-wait_front "the welcome closes by itself" 'Home(Activity|Alias)' 4
+key_off_on; wait_front "waking plays the welcome" WelcomeActivity 12; sleep 2; shot 08-welcome; sleep 3; shot 08b-dua
+sleep 5; expect "the car log notes the welcome and its sound" "Welcome sound played" "$(journal)"
+wait_front "the welcome closes by itself" 'Home(Activity|Alias)' 14
 # Many units close apps while they sleep. The welcome must still come.
 adb shell input keyevent 223; sleep 3; adb shell "kill -9 \$(pidof $PKG)"; sleep 2; adb shell input keyevent 224; adb shell wm dismiss-keyguard
-wait_front "the welcome plays even if the unit closed Raah in its sleep" WelcomeActivity 24; sleep 6
+wait_front "the welcome plays even if the unit closed Raah in its sleep" WelcomeActivity 24; sleep 12
 adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 3
 key_off_on; wait_front "the welcome also plays over another app" WelcomeActivity 12
-sleep 6; wait_front "then that app is back" com.android.settings 4
+sleep 9; wait_front "then that app is back" com.android.settings 14
 adb shell input keyevent 3; sleep 2
 tap "All apps"; sleep 1; shot 09-apps; expect "the original home is in All apps" "Original home|Launcher|Quickstep" "$(ui)"
 adb shell input keyevent 3; sleep 2
@@ -204,7 +211,7 @@ B=$(ui | grep -oE 'text="(Choose an app|[^"]*\(change\))"[^>]*bounds="[^"]*"' | 
 read -r x1 y1 x2 y2 <<< "$B"; adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2)); sleep 2
 tap "Settings"; tap "Welcome"; tap "Settings"
 expect "an app can be chosen to open by itself" 'autostart">headunit' "$(prefs)"
-adb shell input keyevent 3; sleep 2; key_off_on; sleep 6; wait_front "the chosen app opens after the welcome" com.android.settings 10
+adb shell input keyevent 3; sleep 2; key_off_on; sleep 8; wait_front "the chosen app opens after the welcome" com.android.settings 20
 adb shell input keyevent 3; sleep 2; tap "Raah settings"; tap "Welcome"; tap "Stay on Raah"
 
 note "Car log: $(journal | tail -22 | sed -E 's/^.{16}//' | tr '\n' '~')"
@@ -241,7 +248,7 @@ if unexpected_crashes "$OUT/logcat.txt" > "$OUT/crash.txt"; then
   fail "the app crashed"; note "$(head -20 "$OUT/crash.txt" | tr '\n' '~')"
 else pass "no unexpected crashes"; fi
 # Two screens as text in the log, because not every reader can download the results file.
-for f in 05-home 08-welcome; do echo "IMAGE-BEGIN $f"; base64 -w 4000 "$OUT/$f.png"; echo "IMAGE-END"; done
+for f in 05b-road 08-welcome; do echo "IMAGE-BEGIN $f"; base64 -w 4000 "$OUT/$f.png"; echo "IMAGE-END"; done
 while read -r m; do fail "$m"; done < "$MISSING"
 echo "::notice title=Raah on Android 9::${SUMMARY}Failures: $FAILS"
 exit $((FAILS > 0))

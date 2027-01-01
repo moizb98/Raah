@@ -18,6 +18,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -125,7 +126,7 @@ class SetupActivity : Activity() {
         addView(ui.grid(listOf(ui.button("$label: ${if (on) "On" else "Off"}", on) { Store.putOn(this@SetupActivity, key, !on); keepScroll() }), 1))
     }
 
-    private fun LinearLayout.typed(hint: String, now: String, max: Int, capitals: Boolean, save: (String) -> Unit) {
+    private fun LinearLayout.typed(hint: String, now: String, max: Int, capitals: Boolean, sentence: Boolean = false, save: (String) -> Unit) {
         // No typing while the car moves.
         if (Drive.moving()) { addView(ui.text("You can change this when the car is standing still.", 20f, ui.look.soft)); return }
         addView(EditText(this@SetupActivity).apply {
@@ -141,7 +142,7 @@ class SetupActivity : Activity() {
             minHeight = ui.dp(68)
             minimumHeight = ui.dp(68)
             filters = arrayOf(InputFilter.LengthFilter(max))
-            inputType = InputType.TYPE_CLASS_TEXT or if (capitals) InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS else InputType.TYPE_TEXT_FLAG_CAP_WORDS
+            inputType = InputType.TYPE_CLASS_TEXT or if (capitals) InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS else if (sentence) InputType.TYPE_TEXT_FLAG_CAP_SENTENCES else InputType.TYPE_TEXT_FLAG_CAP_WORDS
             imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
@@ -158,18 +159,23 @@ class SetupActivity : Activity() {
 
     private fun carPage(c: LinearLayout) = with(c) {
         val a = this@SetupActivity
+        val yaris = Store.yaris(a)
         val preview = CarView(a, ui.look)
-        addView(preview, LinearLayout.LayoutParams(MATCH_PARENT, ui.dp(270)))
+        addView(FrameLayout(a), LinearLayout.LayoutParams(MATCH_PARENT, ui.dp(270)))
+        val stage = getChildAt(0) as FrameLayout
+        fun showCar() { stage.removeAllViews(); preview.reload(); stage.addView(if (yaris) RoadView(a, Look.sky(a), true, Store.plate(a), true).apply { milestone = false } else preview, MATCH_PARENT, MATCH_PARENT) }
+        showCar()
         val mine = Store.photo(a) != null
         head("Picture")
         addView(ui.grid(listOf(
-            ui.button("Drawing", !mine) { Store.putOn(a, "car.photo", false); keepScroll() },
+            ui.button("My Yaris", yaris) { Store.put(a, "car.photo" to "0", "car.mine" to "1"); keepScroll() },
+            ui.button("Drawing", !mine && !yaris) { Store.put(a, "car.photo" to "0", "car.mine" to "0"); keepScroll() },
             ui.button(if (Store.photoFile(a).exists()) "My photo" else "Use my own photo", mine) {
                 if (Store.photoFile(a).exists() && !mine) { Store.putOn(a, "car.photo", true); keepScroll() } else pick(PickerActivity.PHOTO)
             },
-        ), 2))
+        ), 3))
         if (mine) addView(ui.text("Tap My photo again to choose another one.", 18f, ui.look.soft))
-        if (!mine) {
+        if (!mine && !yaris) {
             head("Body type")
             choices(CarBody.values().map { it.key to it.label }, Store.body(a).key, 3) { Store.put(a, "car.body" to it) }
             head("Paint")
@@ -185,7 +191,7 @@ class SetupActivity : Activity() {
             choices(CarArt.RIMS.mapIndexed { i, r -> i.toString() to r }, Store.rim(a).toString(), 4) { Store.put(a, "car.rim" to it) }
         }
         head("Number plate", "Leave it empty to hide the plate.")
-        typed("For example ABC 123", Store.plate(a), 10, true) { Store.put(a, "plate" to cleanPlate(it)); preview.reload() }
+        typed("For example ABC 123", Store.plate(a), 10, true) { Store.put(a, "plate" to cleanPlate(it)); showCar() }
     }
 
     private fun themePage(c: LinearLayout) = with(c) {
@@ -203,15 +209,30 @@ class SetupActivity : Activity() {
         switch("Follow headlights", "night.headlights", true)
         head("Dim at night", "Darkens Raah's own screens after sunset or with the headlights, if the unit has not dimmed already.")
         switch("Dim at night", "night.dim", true)
-        head("Lite mode", "Keeps movement to a minimum, for the smoothest screen.")
-        switch("Lite mode", "lite", true)
+        head("Lite mode", "Draws the moving road half as often and leaves out the sliding. Use it if the screen is not smooth.")
+        switch("Lite mode", "lite", false)
     }
 
     private fun welcomePage(c: LinearLayout) = with(c) {
         val a = this@SetupActivity
-        head("Welcome animation", "Plays for under 4 seconds when you start the car. Tap it to skip.")
+        head("Welcome animation", "Plays when you start the car: the lights come on, then your words. Tap it to skip.")
         switch("Welcome", "welcome", true)
         if (Store.welcome(a)) {
+            head("Your words", "Shown in the welcome. Leave it empty for \"Welcome, ${Store.name(a)}\".")
+            typed("Welcome, ${Store.name(a)}", Store.get(a, "welcome.text", ""), 80, false, sentence = true) { Store.put(a, "welcome.text" to cleanWords(it)) }
+            val speak = Store.speakWelcome(a)
+            addView(ui.grid(listOf(
+                ui.button("Say the words aloud: ${if (speak) "On" else "Off"}", speak) { Store.putOn(a, "welcome.speak", !speak); keepScroll() },
+                ui.button("Hear the words") { hearWords() },
+            ), 2))
+            if (speak) addView(ui.text(when (Voice.state(a)) {
+                Voice.State.READY -> "The voice is ready. It is stored on the unit and needs no internet."
+                Voice.State.WORKING -> "Making the voice now."
+                Voice.State.NOT_MADE -> "Tap Hear the words to make the voice."
+                Voice.State.NOT_AVAILABLE -> "This unit could not make a voice. An English voice must be installed under Text-to-speech in the unit's settings."
+            }, 18f, ui.look.soft))
+            head("Travel dua", "Shown for 4 seconds after the welcome, in Arabic and English, without sound.")
+            switch("Travel dua", "welcome.dua", true)
             head("When to play it")
             choices(listOf("0" to "Every time", "10" to "After 10 minutes off", "60" to "After 1 hour off", "240" to "After 4 hours off"), Store.welcomeAfter(a).toString(), 2) { Store.put(a, "welcome.after" to it) }
             head("Sound", "Your own sound can be up to 20 seconds. Raah evens out its loudness.")
@@ -225,7 +246,7 @@ class SetupActivity : Activity() {
             if (now == "own") addView(ui.text("Tap My sound again to choose another one.", 18f, ui.look.soft))
             addView(ui.grid(listOf(ui.button("Hear the sound") { Sound.play(a) }, ui.button("Show the welcome now") { startActivity(Intent(a, WelcomeActivity::class.java).putExtra(WelcomeActivity.PREVIEW, true)) }), 2))
         }
-        if (Store.welcome(a) && Store.sound(a) != "off") {
+        if (Store.welcome(a) && (Store.sound(a) != "off" || Store.speakWelcome(a))) {
             head("Start of the sound", "If you miss the sound after a long stop, let it start a little later.")
             choices(listOf("0" to "Right away", "3" to "3 seconds later", "6" to "6 seconds later"), Store.soundDelay(a).toString(), 3) { Store.put(a, "sound.delay" to it) }
         }
@@ -372,6 +393,18 @@ class SetupActivity : Activity() {
             Apps.tryStart(this, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", packageName, null)))
         }
         show()
+    }
+
+    /** Makes the voice if the words changed, then plays only the words. */
+    private fun hearWords() {
+        val before = Voice.state(this)
+        if (before != Voice.State.READY) toast("Making the voice")
+        Voice.prepare(this, again = true) {
+            if (isDestroyed) return@prepare
+            val ok = Voice.state(this) == Voice.State.READY
+            if (ok) Sound.say(this) else toast("This unit could not make a voice")
+            if (before != Voice.state(this) && page == WELCOME) keepScroll()
+        }
     }
 
     private fun pick(kind: String) {
