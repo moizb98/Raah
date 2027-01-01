@@ -30,7 +30,7 @@ object Voice {
     fun state(c: Context): State {
         val words = Store.welcomeText(c)
         return when {
-            Store.get(c, "voice.for") == words && file(c).exists() -> State.READY
+            Store.get(c, "voice.for") == words && file(c).length() > 100 -> State.READY
             engine != null -> State.WORKING
             Store.get(c, "voice.failed") == words -> State.NOT_AVAILABLE
             else -> State.NOT_MADE
@@ -94,7 +94,7 @@ object Voice {
                     val tmp = File(c.filesDir, "voice.tmp")
                     val bytes = ByteBuffer.allocate(pcm.size * 2)
                     bytes.asShortBuffer().put(pcm)
-                    DataOutputStream(tmp.outputStream()).use { it.writeInt(rate); it.write(bytes.array()) }
+                    java.io.FileOutputStream(tmp).use { f -> DataOutputStream(f).let { it.writeInt(rate); it.write(bytes.array()); it.flush() }; f.fd.sync() }
                     end(tmp.renameTo(file(c)), "could not be saved")
                 } catch (e: Exception) {
                     end(false, e.javaClass.simpleName)

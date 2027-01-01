@@ -210,11 +210,13 @@ class RoadLights(c: Context, lite: Boolean, private val road: RoadView, private 
     private val white = tint(Color.rgb(212, 226, 255))
     private val red = tint(Color.rgb(255, 48, 32))
     private val motion = Motion(this, lite) { dt ->
-        val want = if (!playing) 0f else if (mood == Mood.CALM) 11f else 27f
+        // While the car drives, nothing here may catch the eye: always the slow pace, and no light across the cassette.
+        val driving = Drive.moving()
+        val want = if (!playing) 0f else if (driving) 6f else if (mood == Mood.CALM) 11f else 27f
         pace += (want - pace) * min(1f, dt * 1.2f)
         if (!playing && pace < 0.1f) pace = 0f
         roll(pace * dt)
-        passing(if (pace > 0) ((travelled % GAP) / GAP * 1.5).toFloat() else -1f)
+        passing(if (pace > 0 && !driving) ((travelled % GAP) / GAP * 1.5).toFloat() else -1f)
         pace > 0
     }
 

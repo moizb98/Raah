@@ -62,7 +62,12 @@ class Board(c: Context) : ViewGroup(c) {
             val v = getChildAt(i)
             val p = v.layoutParams as? Spot
             if (p == null) v.layout(0, 0, width, height)
-            else { val left = (x + p.l * s).roundToInt(); val top = (y + p.t * s).roundToInt(); v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight) }
+            else {
+                // Bars of the unit can cut the picture at the top and bottom. What stands at the edges then moves inwards.
+                val inwards = if (p.b <= 310) max(0f, 4 - (y + 18 * s)) else if (p.t >= 610) min(0f, height - 4 - (y + 702 * s)) else 0f
+                val left = (x + p.l * s).roundToInt(); val top = (y + p.t * s + inwards).roundToInt()
+                v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
+            }
         }
     }
 }
@@ -243,6 +248,12 @@ class CassetteView(c: Context, private val accent: Int, private val lite: Boolea
     init {
         setWillNotDraw(false)
         addView(title); addView(artist)
+        // A new song needs its own letter size.
+        for (t in listOf(title, artist)) t.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) { t.requestLayout() }
+        })
     }
 
     private fun words() = TextView(context).apply {
@@ -290,14 +301,14 @@ class CassetteView(c: Context, private val accent: Int, private val lite: Boolea
         setMeasuredDimension(width, (width * 652f / 1024).roundToInt())
         fun exact(cm: Float) = MeasureSpec.makeMeasureSpec((cm * 100 * width / 1024).roundToInt(), MeasureSpec.EXACTLY)
         fit(title, width, 0.76f, 8.3f); title.measure(exact(8.3f), exact(1.16f))
-        fit(artist, width, 0.55f, 5.7f); artist.measure(exact(5.7f), exact(0.74f))
+        fit(artist, width, 0.62f, 5.7f); artist.measure(exact(5.7f), exact(0.74f))
     }
 
-    /** Letters as tall as the label allows. A long title gets smaller, down to two thirds, and is then cut short. */
+    /** Letters as tall as the label allows. A long title gets smaller, by at most a sixth, and is then cut short. */
     private fun fit(t: TextView, width: Int, cm: Float, room: Float) {
         val want = cm * 100 * width / 1024
         measure.typeface = t.typeface; measure.textSize = want
-        val size = want * ((room - 0.3f) * 100 * width / 1024 / measure.measureText(t.text.toString()).coerceAtLeast(1f)).coerceIn(0.66f, 1f)
+        val size = want * ((room - 0.3f) * 100 * width / 1024 / measure.measureText(t.text.toString()).coerceAtLeast(1f)).coerceIn(0.84f, 1f)
         if (abs(t.textSize - size) > 0.5f) t.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
     }
 

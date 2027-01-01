@@ -150,6 +150,12 @@ class ScreenTest {
         }
     }
 
+    @Test @Config(qualifiers = "w1280dp-h648dp-land-mdpi") fun `home below two bars keeps everything in sight`() {
+        music(); val a = home(); mapShot(a, "home-bars"); check(a, "bars")
+        for (v in all(a.findViewById(android.R.id.content))) if (v.isClickable) { val p = IntArray(2); v.getLocationInWindow(p); val root = a.findViewById<View>(android.R.id.content); val q = IntArray(2); root.getLocationInWindow(q)
+            assertTrue("${v.contentDescription} at ${p[1]}", p[1] >= q[1] && p[1] + v.height <= q[1] + root.height) }
+    }
+
     private fun musicScreen() = Robolectric.buildActivity(MusicActivity::class.java).setup().get()
 
     @Test fun `the music screen and the moods it remembers`() {

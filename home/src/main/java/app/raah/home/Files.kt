@@ -182,8 +182,8 @@ object Sound {
         if (kind == "off" && voice == null) return
         thread(name = "welcome-sound") {
             val first = if (kind == "off") null else (if (kind == "own") own(app) else null) ?: (RATE to chime())
-            // Raah's chime is short and soft enough to speak over. The owner's own sound is heard first.
-            val (rate, pcm) = if (first == null) voice!! else if (voice == null) first else mix(first, voice, if (kind == "own") first.second.size / first.first.toDouble() else VOICE_AT)
+            // The words start soon after the sound, which is made softer below them.
+            val (rate, pcm) = if (first == null) voice!! else if (voice == null) first else mix(first, voice, VOICE_AT)
             Thread.sleep(wait * 1000L)
             // Right after a full start the sound system may not be ready, so try for a few seconds.
             for (attempt in 1..12) {
