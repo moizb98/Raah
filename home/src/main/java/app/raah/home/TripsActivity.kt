@@ -161,6 +161,8 @@ class TripsActivity : Activity() {
         background = ui.shape(ui.look.card)
         setPadding(ui.dp(18), ui.dp(10), ui.dp(18), ui.dp(10))
         isSingleLine = true
+        // A remembered price is replaced by typing. Without this, 260 typed after 250 became 250260.
+        setSelectAllOnFocus(true)
         minHeight = ui.dp(68)
         minimumHeight = ui.dp(68)
         filters = arrayOf(InputFilter.LengthFilter(max))
