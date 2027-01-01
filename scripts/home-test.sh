@@ -114,12 +114,17 @@ press "This drive"; shot 12-drive; expect "the trip card opens the drives" "Aver
 tap "Start a new drive"; tap "Tap again to confirm"; sleep 1
 expect "the finished drive is filed" "^[0-9]+,[0-9]+,[1-9].*,end" "$(adb shell run-as $PKG cat /data/data/$PKG/files/drives.csv)"
 tap "History"; shot 13-history; expect "and listed" "Finished drives" "$(ui)"
-tap "Fuel"; tap "Add a fill"; type_in 1 35; type_in 2 250; type_in 3 10000; shot 14-fill; tap "Save"
+# The emulator still repeats its last position at 72 km/h, so Raah must refuse typing until GPS is off.
+tap "Fuel"; tap "Add a fill"; expect "nothing can be typed while moving" "when the car is standing still" "$(ui)"
+adb shell settings put secure location_providers_allowed -gps; sleep 7
+type_in 1 35; type_in 2 250; type_in 3 10000; shot 14-fill
+note "Fill form: $(ui | grep -oE 'text="[^"]*"' | grep -v '""' | tr '\n' ' ')"; tap "Save"
 expect "a fill can be typed and saved" ",35.00,250.00,10000,full,end" "$(adb shell run-as $PKG cat /data/data/$PKG/files/fuel.csv)"
 adb shell pm grant $PKG android.permission.WRITE_EXTERNAL_STORAGE; tap "Export as CSV"; sleep 1
 expect "the fuel log can be exported" "35.00,250.00,8750,10000,yes" "$(adb shell cat /sdcard/Download/Raah/raah-fuel.csv)"
 tap "Service"; press "Tap to set a reminder"; tap "5,000"; shot 15-service
 expect "a service reminder can be set" 'service.oil.every">5000' "$(prefs)"
+adb shell settings put secure location_providers_allowed +gps
 adb shell am start -n $PKG/.HomeActivity >/dev/null; sleep 2
 
 adb shell cmd package set-home-activity $PKG/.HomeAlias >/dev/null 2>&1
