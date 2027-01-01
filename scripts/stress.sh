@@ -7,29 +7,27 @@ say() { echo "[$NAME] $1"; }
 adb root >/dev/null 2>&1; sleep 2; adb wait-for-device
 adb shell wm density 160; adb shell settings put secure location_mode 3
 adb uninstall $PKG >/dev/null 2>&1; adb install -r "$APK" || exit 1
-say "abi $(adb shell getprop ro.product.cpu.abi), heap limit $(adb shell getprop dalvik.vm.heapgrowthlimit), cores $(adb shell nproc)"
+say "abi $(adb shell getprop ro.product.cpu.abi), heap limit $(adb shell getprop dalvik.vm.heapgrowthlimit), cores $(adb shell cat /proc/cpuinfo | grep -c processor)"
 for p in ACCESS_FINE_LOCATION READ_EXTERNAL_STORAGE; do adb shell pm grant $PKG android.permission.$p; done
 adb shell cmd notification allow_listener $PKG/$PKG.MediaAccessService
 OWNER=$(adb shell stat -c %u /data/data/$PKG)
 adb shell "mkdir -p /data/data/$PKG/shared_prefs; echo '<map><string name=\"setup.done\">1</string><string name=\"lite\">$LITE</string></map>' > /data/data/$PKG/shared_prefs/raah.xml; chown -R $OWNER:$OWNER /data/data/$PKG/shared_prefs; restorecon -R /data/data/$PKG"
 adb shell pm enable $PKG/$PKG.HomeAlias; adb shell cmd package set-home-activity $PKG/.HomeAlias
-# A long quiet tone as the song, played by the emulator's own music app.
-python3 -c "
-import wave,math,struct
-w=wave.open('/tmp/song.wav','w');w.setparams((1,2,8000,0,'NONE','x'))
-w.writeframes(b''.join(struct.pack('<h',int(900*math.sin(i/9))) for i in range(8000*900)));w.close()"
-adb push /tmp/song.wav /sdcard/Music/song.wav >/dev/null
-for p in READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE; do adb shell pm grant com.android.music android.permission.$p 2>&1 | head -2; done
-adb shell am start -W -a android.intent.action.VIEW -d file:///sdcard/Music/song.wav -t audio/x-wav >/dev/null 2>&1; sleep 5
-say "player: $(adb shell dumpsys media_session | grep -E 'state=PlaybackState|description=' | head -3 | tr '\n' ' ')"
+# Raah Test plays the part of the music app: it only says that a song is playing.
+adb install -r /tmp/song.apk >/dev/null; adb shell am start-foreground-service app.raah.probe/.TestSongService >/dev/null; sleep 3
+say "player: $(adb shell dumpsys media_session | grep -E 'state=PlaybackState|description=Test' | head -3 | tr '\n' ' ')"
 adb logcat -c; adb logcat -b events -c
-adb shell input keyevent 3; sleep 14
+# The welcome and the dua come first.
+adb shell input keyevent 3; sleep 25
+say "on screen: $(adb shell dumpsys activity activities | grep -m1 mResumedActivity)"
 say "first home pid $(adb shell pidof $PKG)"
 adb exec-out screencap -p > "$OUT/$NAME-home.png"
 adb shell dumpsys gfxinfo $PKG reset >/dev/null; sleep 6
 say "drawing: $(adb shell dumpsys gfxinfo $PKG | grep -E 'Total frames|Janky|percentile' | tr '\n' ' ')"
 say "processor: $(adb shell top -b -n 2 -d 3 -q -o %CPU,ARGS | grep -E "$PKG|surfaceflinger|system_server" | tail -4 | tr '\n' ';')"
 say "memory: $(adb shell dumpsys meminfo $PKG | grep -E 'TOTAL|Graphics:|Native Heap:|Java Heap:' | tr -s ' ' | tr '\n' ';')"
+ticks() { adb shell cat "/proc/$(adb shell pidof $PKG)/stat" | awk '{ print $14 + $15 }'; }
+A=$(ticks); sleep 10; say "Raah's own processor use while it rests: $((($(ticks) - A) / 10))% of one core"
 PID=$(adb shell pidof $PKG); OPEN=""; BACK=""
 for i in $(seq 1 "${ROUNDS:-40}"); do
   T=$(adb shell am start -W -n com.android.settings/.Settings 2>/dev/null | grep -oE 'TotalTime: [0-9]+' | grep -oE '[0-9]+'); OPEN="$OPEN ${T:-x}"
@@ -51,6 +49,6 @@ adb exec-out screencap -p > "$OUT/$NAME-closed.png"
 adb shell cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN | tail -1 | sed "s/^/[$NAME] home after the forced closing: /"
 adb shell am start -W -n $PKG/.HomeActivity >/dev/null 2>&1; sleep 3
 say "events:"; adb logcat -b events -d | grep -E "am_crash|am_anr|am_kill|am_proc_died" | grep -i raah | head -20
-say "log:"; adb logcat -d | grep -E "FATAL|Fatal signal|Abort message|Clearing package preferred|ANR in|OpenGLRenderer|Skipped [0-9]+ frames|OutOfMemory|has died|#[0-9]+ pc" | head -60
-say "car log: $(adb shell cat /data/data/$PKG/files/journal.txt 2>/dev/null | tail -15)"
+say "log:"; adb logcat -d | grep -E "FATAL|Fatal signal|Abort message|Clearing package preferred|ANR in|OpenGLRenderer|Skipped [0-9]+ frames|OutOfMemory|has died" | head -60
+adb shell cat /data/data/$PKG/files/journal.txt 2>/dev/null | tail -15 | sed "s/^/[$NAME] car log: /"
 say "problems: $BAD"
