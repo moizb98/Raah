@@ -12,15 +12,17 @@ note() { echo "$1"; SUMMARY="$SUMMARY$1%0A"; }
 pass() { note "PASS $1"; }
 fail() { note "FAIL $1"; FAILS=$((FAILS + 1)); }
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
-ui() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb exec-out cat /sdcard/ui.xml; }
+# The old copy goes first, so that a failed dump can never pass a check with yesterday's screen.
+ui() { adb shell rm -f /sdcard/ui.xml; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb exec-out cat /sdcard/ui.xml; }
 # Tap the button with this text, scrolling down until it is found.
 tap() {
   local label="$1" b n
-  for n in $(seq 1 25); do
+  for n in $(seq 1 10); do
     b=$(ui | grep -oE "text=\"$label\"[^>]*bounds=\"\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]\"" | head -1 | grep -oE '[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+' | tr '][' ',,' | tr -s ',')
     if [ -n "$b" ]; then
       IFS=, read -r x1 y1 x2 y2 <<< "$b"
-      if [ $((y2 - y1)) -ge 40 ]; then adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2)); sleep 1; return 0; fi
+      # Half-scrolled buttons are skipped. The labels of the bottom row are small but never scroll.
+      if [ $((y2 - y1)) -ge 40 ] || [ "$y1" -gt 610 ]; then adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2)); sleep 1; return 0; fi
     fi
     adb shell input swipe 900 560 900 260 700
   done
@@ -78,6 +80,8 @@ expect "setup ends on the home screen" "All apps" "$(ui)"; shot 05-home
 # GPS at 20 m/s (about 39 knots)
 for i in $(seq 1 15); do adb emu geo fix 74.3587 31.5$((i + 10)) 200 8 39 >/dev/null; sleep 1; done
 S=$(ui); shot 06-driving
+note "Speed card: $(grep -oE 'text="[^"]*"' <<< "$S" | sed -n 1,12p | tr '\n' ' ')"
+note "Last GPS: $(adb shell dumpsys location | grep -m1 -oE "Location\[gps.*" | sed -E "s/[0-9]+\.[0-9]+,[0-9]+\.[0-9]+/(position)/")"
 expect "speed comes from GPS" 'text="(6[5-9]|7[0-9])"' "$S"
 sleep 12; expect "the trip is saved" 'trip.m">[1-9]' "$(prefs)"
 expect "old speed is not shown" 'text="–"' "$(ui)"
@@ -139,5 +143,7 @@ adb logcat -d > "$OUT/logcat-3.txt"; cat "$OUT"/logcat-?.txt > "$OUT/logcat.txt"
 if unexpected_crashes "$OUT/logcat.txt" > "$OUT/crash.txt"; then
   fail "the app crashed"; note "$(head -20 "$OUT/crash.txt" | tr '\n' '~')"
 else pass "no unexpected crashes"; fi
+# Two screens as text in the log, because not every reader can download the results file.
+for f in 05-home 08-welcome; do echo "IMAGE-BEGIN $f"; base64 -w 4000 "$OUT/$f.png"; echo "IMAGE-END"; done
 echo "::notice title=Raah on Android 9::${SUMMARY}Failures: $FAILS"
 exit $((FAILS > 0))
