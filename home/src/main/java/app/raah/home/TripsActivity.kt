@@ -151,7 +151,8 @@ class TripsActivity : Activity() {
         redraw()
     }
 
-    private fun number(hint: String, now: String, max: Int, save: (String) -> Unit) = EditText(this).apply {
+    /** [last] closes the keyboard, which otherwise covers the buttons below. */
+    private fun number(hint: String, now: String, max: Int, last: Boolean = true, save: (String) -> Unit) = EditText(this).apply {
         setText(now)
         this.hint = hint
         textSize = 24f
@@ -164,7 +165,7 @@ class TripsActivity : Activity() {
         minimumHeight = ui.dp(68)
         filters = arrayOf(InputFilter.LengthFilter(max))
         inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-        imeOptions = EditorInfo.IME_ACTION_NEXT or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        imeOptions = (if (last) EditorInfo.IME_ACTION_DONE else EditorInfo.IME_ACTION_NEXT) or EditorInfo.IME_FLAG_NO_EXTRACT_UI
         addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
@@ -272,7 +273,7 @@ class TripsActivity : Activity() {
         head("Cost of your drives", if (used == null) "Type these two once. Your log replaces the km per litre after two full tanks." else "Raah uses the km per litre from your log and the newest petrol price.")
         if (Drive.moving()) note("You can change this when the car is standing still.")
         else addView(ui.grid(listOfNotNull(
-            if (used == null) labelled("Km per litre", number("For example 13", Store.get(a, "fuel.kmpl", ""), 5) { Store.put(a, "fuel.kmpl" to it) }) else null,
+            if (used == null) labelled("Km per litre", number("For example 13", Store.get(a, "fuel.kmpl", ""), 5, false) { Store.put(a, "fuel.kmpl" to it) }) else null,
             labelled("Petrol price per litre, Rs", number("Price", Fuel.price(a)?.let(::plain) ?: "", 7) { Store.put(a, "fuel.price" to it) }),
         ), 2))
 
@@ -301,8 +302,8 @@ class TripsActivity : Activity() {
             ui.button("Day later") { step(1) },
         ), 3))
         addView(ui.grid(listOf(
-            labelled("Litres", number("Litres", litres, 6) { litres = it }),
-            labelled("Price per litre, Rs", number("Price", price, 7) { price = it }),
+            labelled("Litres", number("Litres", litres, 6, false) { litres = it }),
+            labelled("Price per litre, Rs", number("Price", price, 7, false) { price = it }),
             labelled("Odometer, km", number("Km", odometer, 7) { odometer = it }),
         ), 3))
         addView(ui.grid(listOf(ui.button("Filled to the top", full) { full = true; redraw() }, ui.button("Part fill", !full) { full = false; redraw() }), 2))

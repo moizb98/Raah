@@ -102,8 +102,11 @@ if prefs | grep -qE "74\.35|31\.5"; then fail "position was saved"; else pass "p
 # Drives, fuel and service, typed as the owner would.
 type_in() { # the nth empty or filled box, then the text
   local b; b=$(ui | grep -oE 'class="android.widget.EditText"[^>]*bounds="[^"]*"' | sed -n "$1p" | grep -oE '[0-9]+' | tail -4 | xargs)
-  read -r x1 y1 x2 y2 <<< "$b"; adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2)); sleep 1; adb shell input text "$2"; sleep 1; adb shell input keyevent 111; sleep 1
+  read -r x1 y1 x2 y2 <<< "$b"; adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2)); sleep 1; adb shell input text "$2"; sleep 1
+  # Back closes the keyboard, as the owner would. Without a keyboard it would leave the page.
+  if adb shell dumpsys input_method | grep -q "mInputShown=true"; then adb shell input keyevent 4; KEYBOARD=seen; sleep 1; fi
 }
+KEYBOARD=none
 # Small texts inside a card that can be tapped as a whole.
 press() {
   local b; b=$(ui | grep -oE "text=\"$1\"[^>]*bounds=\"[^\"]*\"" | head -1 | grep -oE '[0-9]+' | tail -4 | xargs)
@@ -118,7 +121,7 @@ tap "History"; shot 13-history; expect "and listed" "Finished drives" "$(ui)"
 tap "Fuel"; tap "Add a fill"; expect "nothing can be typed while moving" "when the car is standing still" "$(ui)"
 adb shell settings put secure location_providers_allowed -gps; sleep 7
 type_in 1 35; type_in 2 250; type_in 3 10000; shot 14-fill
-note "Fill form: $(ui | grep -oE 'text="[^"]*"' | grep -v '""' | tr '\n' ' ')"; tap "Save"
+note "Keyboard: $KEYBOARD. Save button: $(ui | grep -oE 'text="Save"[^>]*bounds="[^"]*"' | grep -oE 'bounds.*')"; tap "Save"
 expect "a fill can be typed and saved" ",35.00,250.00,10000,full,end" "$(adb shell run-as $PKG cat /data/data/$PKG/files/fuel.csv)"
 adb shell pm grant $PKG android.permission.WRITE_EXTERNAL_STORAGE; tap "Export as CSV"; sleep 1
 expect "the fuel log can be exported" "35.00,250.00,8750,10000,yes" "$(adb shell cat /sdcard/Download/Raah/raah-fuel.csv)"
