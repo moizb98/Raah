@@ -175,7 +175,7 @@ class HomeActivity : Activity() {
         board.put(panel, 214, 426, 682, 592)
         cassette.setOnClickListener { openMusic() }
         board.put(cassette, 226, 449, 390, 554)
-        title = words(24f, Color.WHITE, Type.signBold); artist = words(21f, night.soft)
+        title = words(23f, Color.WHITE, Type.signBold); artist = words(21f, night.soft)
         val song = ui.column().apply { addView(title); addView(artist); isClickable = false }
         board.put(song, 402, 436, 680, 495)
         bar = ProgressView(a, night, true) { Music.seek(a, it) }
@@ -447,7 +447,8 @@ class HomeActivity : Activity() {
         tape?.let { set(it.title, s?.title ?: ""); set(it.artist, s?.artist ?: "") }
         art?.visibility = if (s?.art != null) View.VISIBLE else View.GONE
         if (s?.art != null) art?.setImageBitmap(s.art)
-        bar?.show(s?.positionMs, s?.lengthMs, s?.canSeek ?: false)
+        // The little road on the full home screen only shows the time; the music screen is where a song can be dragged.
+        bar?.show(s?.positionMs, s?.lengthMs, road == null && s?.canSeek ?: false)
         tape?.show(playing, s?.positionMs, s?.lengthMs)
         tape?.contentDescription = "Music. ${title.text}. Opens the music screen."
         val mood = Moods.of(this, s?.title, s?.artist)?.mood ?: Mood.CALM
@@ -574,7 +575,7 @@ class ProgressView(c: android.content.Context, private val look: Look, private v
     private var canSeek = false
     private val d = resources.displayMetrics.density
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val small = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 15 * resources.displayMetrics.scaledDensity; color = look.soft }
+    private val small = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = (if (road) 18 else 15) * resources.displayMetrics.scaledDensity; color = look.soft }
 
     fun show(position: Long?, total: Long?, seek: Boolean) {
         if (at == position && length == total && canSeek == seek) return

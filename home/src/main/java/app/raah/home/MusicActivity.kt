@@ -134,7 +134,8 @@ class MusicActivity : Activity() {
         set(title, name); set(artist, s?.artist ?: if (s?.title == null && playing) "Song details not available" else "")
         // The time, and the speed while it is known.
         val time = java.text.SimpleDateFormat(if (android.text.format.DateFormat.is24HourFormat(this)) "HH:mm" else "h:mm", java.util.Locale.ENGLISH).format(java.util.Date())
-        set(head, time + (Drive.speed()?.let { "      ${matched(it, Store.speedMatch(this))} km/h" } ?: ""))
+        val match = Store.speedMatch(this)
+        set(head, time + (Drive.speed()?.let { "      ${matched(it, match)} km/h" + if (match == 0) "" else "  (GPS ${if (match > 0) "+" else ""}$match%)" } ?: ""))
         set(tape.title, s?.title ?: ""); set(tape.artist, s?.artist ?: "")
         tape.contentDescription = "Cassette"
         bar.show(s?.positionMs, s?.lengthMs, s?.canSeek ?: false)

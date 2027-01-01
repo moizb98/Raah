@@ -79,24 +79,28 @@ object Moving {
     private var odd = false
     private var half = false
     private var seen = 0
+    private var noted = false
     private var spent = 0L
 
     /**
      * True when this picture is left out. Everything that moves leaves out the same ones, so the screen really rests.
-     * The first seconds are measured: a unit that can't keep up gets half the pictures, evenly spaced, which looks calmer
-     * than an uneven full rate. What was measured goes into the car log.
+     * It is measured all the time, because music costs more than an empty road: a unit that can't keep up gets half the
+     * pictures, evenly spaced, which looks calmer than an uneven full rate. What was measured goes into the car log.
      */
     fun skip(c: Context, now: Long, lite: Boolean): Boolean {
         if (now != frame) {
             val gap = now - frame
             frame = now; odd = !odd
-            if (!lite && seen < SETTLE + COUNT && gap in 1..100_000_000) {
+            if (!lite && !half && seen < SETTLE + COUNT && gap in 1..100_000_000) {
                 seen++
                 if (seen > SETTLE) spent += gap
                 if (seen == SETTLE + COUNT) {
                     val rate = (COUNT * 1_000_000_000L / spent).toInt()
                     half = rate < 45
-                    Journal.add(c.applicationContext, "Moving pictures: $rate a second" + if (half) ", so Raah shows half as many" else "")
+                    // Then on to the next part of the drive, without a note unless something changes.
+                    seen = SETTLE; spent = 0
+                    if (half || !noted) Journal.add(c.applicationContext, "Moving pictures: $rate a second" + if (half) ", so Raah shows half as many" else "")
+                    noted = true
                 }
             }
         }

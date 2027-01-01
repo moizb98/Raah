@@ -117,8 +117,10 @@ class Wave private constructor(private val seed: Float, private val tall: Float,
             paint.alpha = (strength * far * 235 * (0.35f + 0.65f * power)).toInt()
             box.set(left, sy[i] - high * 0.5f, right, sy[i]); c.drawBitmap(light, null, box, paint)
             // The same light on the road surface.
-            paint.alpha = (strength * far * 80 * power).toInt()
-            box.set(left, sy[i] + high * 0.55f, right, sy[i]); c.drawBitmap(light, null, box, paint)
+            if (high > 14) {
+                paint.alpha = (strength * far * 80 * power).toInt()
+                box.set(left, sy[i] + high * 0.55f, right, sy[i]); c.drawBitmap(light, null, box, paint)
+            }
             line.alpha = (strength * far * (110 + 145 * power)).toInt().coerceAtMost(255)
             line.strokeWidth = (0.07f * metre[i]).coerceIn(1.5f, 9f)
             c.drawLine(sx[i - 1], sy[i - 1], sx[i], sy[i], line)
@@ -134,7 +136,7 @@ class Wave private constructor(private val seed: Float, private val tall: Float,
 
     companion object {
         private const val MOST = 340
-        private const val SLICE = 5f
+        private const val SLICE = 7f
 
         /** Along the road, [y] metres beside the car. */
         fun road(y: Double, seed: Float, tall: Float) = Wave(seed, tall) {
@@ -153,8 +155,8 @@ class Wave private constructor(private val seed: Float, private val tall: Float,
 
         /** Straight across the picture at [y], in front of everything on the road. */
         fun floor(y: Float, seed: Float, tall: Float) = Wave(seed, tall) {
-            val count = (RoadCamera.WIDE / SLICE).toInt() + 2
-            for (i in 0 until count) { sx[i] = (i - 1) * SLICE; sy[i] = y; metre[i] = 100f; along[i] = 50f; phase[i] = i * 0.42f }
+            val count = (RoadCamera.WIDE / SLICE).toInt() + 4
+            for (i in 0 until count) { sx[i] = (i - 1) * SLICE; sy[i] = y; metre[i] = 100f; along[i] = 50f; phase[i] = i * SLICE * 0.084f }
             count
         }
     }
