@@ -17,7 +17,16 @@ pass() { note "PASS $1"; }
 fail() { note "FAIL $1"; FAILS=$((FAILS + 1)); }
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
 # The old copy goes first, so that a failed dump can never pass a check with yesterday's screen.
-ui() { adb shell rm -f /sdcard/ui.xml; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb exec-out cat /sdcard/ui.xml; }
+# Now and then uiautomator returns no screen at all. Then it is asked again, and the log says so.
+ui() {
+  local n why page
+  for n in 1 2 3 4 5; do
+    adb shell rm -f /sdcard/ui.xml; why=$(adb shell uiautomator dump /sdcard/ui.xml 2>&1); page=$(adb exec-out cat /sdcard/ui.xml 2>/dev/null)
+    if grep -q "<node" <<< "$page"; then printf '%s\n' "$page"; return 0; fi
+    echo "SCREEN NOT READ (try $n): $why" >&2; sleep 1
+  done
+  return 1
+}
 # Tap the button with this text, scrolling down until it is found.
 tap() {
   local label="$1" b n page
@@ -140,7 +149,9 @@ if prefs | grep -qE "74\.35|31\.5"; then fail "position was saved"; else pass "p
 
 # Drives, fuel and service, typed as the owner would.
 type_in() { # the nth empty or filled box, then the text
-  local b; b=$(ui | grep -oE 'class="android.widget.EditText"[^>]*bounds="[^"]*"' | sed -n "$1p" | grep -oE '[0-9]+' | tail -4 | xargs)
+  local b n
+  for n in 1 2 3 4 5 6; do b=$(ui | grep -oE 'class="android.widget.EditText"[^>]*bounds="[^"]*"' | sed -n "$1p" | grep -oE '[0-9]+' | tail -4 | xargs); [ -n "$b" ] && break; echo "BOX $1 NOT SHOWN (try $n)" >&2; sleep 1; done
+  if [ -z "$b" ]; then fail "box $1 not found"; return 1; fi
   read -r x1 y1 x2 y2 <<< "$b"; adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2)); sleep 1; adb shell input text "$2"; sleep 1
   # Back closes the keyboard, as the owner would. Without a keyboard it would leave the page.
   if adb shell dumpsys input_method | grep -q "mInputShown=true"; then adb shell input keyevent 4; KEYBOARD=seen; sleep 1; fi
@@ -162,25 +173,12 @@ adb shell settings put secure location_providers_allowed -gps; sleep 7
 type_in 1 35; type_in 2 250; type_in 3 10000; shot 14-fill
 note "Keyboard: $KEYBOARD. Save button: $(ui | grep -oE 'text="Save"[^>]*bounds="[^"]*"' | grep -oE 'bounds.*')"; tap "Save"
 expect "a fill can be typed and saved" ",35.00,250.00,10000,full,end" "$(adb shell run-as $PKG cat /data/data/$PKG/files/fuel.csv)"
+note "After Save: $(ui | grep -oE 'text="[^"]+"' | sed -n 6,20p | tr '\n' ' ')"
 adb shell pm grant $PKG android.permission.WRITE_EXTERNAL_STORAGE; tap "Export as CSV"; sleep 1
 expect "the fuel log can be exported" "35.00,250.00,8750,10000,yes" "$(adb shell cat /sdcard/Download/Raah/raah-fuel.csv)"
-# TEMPORARY: repeats the fill to find why it failed once (run 53167122450). Notes only, never fails the run.
-boxes() { ui | grep -oE 'text="[^"]*"[^>]*class="android.widget.EditText"[^>]*focused="[a-z]*"[^>]*bounds="[^"]*"' | sed -E 's/text="([^"]*)".*focused="([a-z]*)".*bounds="([^"]*)"/\1 \2 \3/' | tr '\n' '|'; }
-shown() { adb shell dumpsys input_method | grep -oE "mInputShown=[a-z]+" | head -1; }
-IME=$(adb shell settings get secure default_input_method | cut -d/ -f1)
-for run in $(seq 1 14); do
-  if [ $((run % 2)) = 0 ]; then adb shell am force-stop "$IME"; fi
-  adb shell rm -f /data/data/$PKG/files/fuel.csv
-  adb shell am start -S -W -n $PKG/.TripsActivity --ei page 2 >/dev/null; sleep 1; tap "Add a fill"
-  T=""
-  for w in "1 35" "2 250" "3 10000"; do
-    set -- $w; before=$(boxes); type_in "$1" "$2"; T="$T ~ typed $2: [$(boxes)] $(shown)"
-  done
-  tap "Save"; sleep 1; F=$(adb shell cat /data/data/$PKG/files/fuel.csv 2>&1)
-  if grep -q ",35.00,250.00,10000,full,end" <<< "$F"; then echo "LOOP $run ok"; else
-    echo "LOOP $run BAD file: $F $T ~ screen: $(ui | grep -oE 'text="[^"]+"' | tr '\n' ' ')"; shot "loop-$run"; fi
-done
-adb shell am start -S -W -n $PKG/.TripsActivity --ei page 2 >/dev/null; sleep 1
+# The next fill starts with the last price. Typing must replace it, not add to it.
+tap "Add a fill"; type_in 1 30; type_in 2 260; type_in 3 10400; tap "Save"
+expect "a new price replaces the remembered one" ",30.00,260.00,10400,full,end" "$(adb shell run-as $PKG cat /data/data/$PKG/files/fuel.csv)"
 tap "Service"; press "Tap to set a reminder"; tap "5,000"; shot 15-service
 expect "a service reminder can be set" 'service.oil.every">5000' "$(prefs)"
 adb shell settings put secure location_providers_allowed +gps
