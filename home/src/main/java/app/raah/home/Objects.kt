@@ -72,14 +72,45 @@ class Board(c: Context) : ViewGroup(c) {
     }
 }
 
-/** The tests switch this off: they have no clock of their own, so a picture that always moves would never let them go on. */
-object Moving { var allowed = true }
+object Moving {
+    /** The tests switch this off: they have no clock of their own, so a picture that always moves would never let them go on. */
+    var allowed = true
+    private var frame = 0L
+    private var odd = false
+    private var half = false
+    private var seen = 0
+    private var spent = 0L
+
+    /**
+     * True when this picture is left out. Everything that moves leaves out the same ones, so the screen really rests.
+     * The first seconds are measured: a unit that can't keep up gets half the pictures, evenly spaced, which looks calmer
+     * than an uneven full rate. What was measured goes into the car log.
+     */
+    fun skip(c: Context, now: Long, lite: Boolean): Boolean {
+        if (now != frame) {
+            val gap = now - frame
+            frame = now; odd = !odd
+            if (!lite && seen < SETTLE + COUNT && gap in 1..100_000_000) {
+                seen++
+                if (seen > SETTLE) spent += gap
+                if (seen == SETTLE + COUNT) {
+                    val rate = (COUNT * 1_000_000_000L / spent).toInt()
+                    half = rate < 45
+                    Journal.add(c.applicationContext, "Moving pictures: $rate a second" + if (half) ", so Raah shows half as many" else "")
+                }
+            }
+        }
+        return (lite || half) && odd
+    }
+
+    private const val SETTLE = 60
+    private const val COUNT = 120
+}
 
 /** Runs [step] with the seconds since the last picture for as long as it returns true and the view can be seen. */
 class Motion(private val view: View, private val lite: Boolean, private val step: (Float) -> Boolean) : Choreographer.FrameCallback, View.OnAttachStateChangeListener {
     private var running = false
     private var last = 0L
-    private var skip = false
 
     init { view.addOnAttachStateChangeListener(this) }
 
@@ -93,8 +124,7 @@ class Motion(private val view: View, private val lite: Boolean, private val step
 
     override fun doFrame(now: Long) {
         if (!view.isAttachedToWindow || view.windowVisibility != View.VISIBLE) { running = false; return }
-        skip = lite && !skip
-        if (!skip) {
+        if (!Moving.skip(view.context, now, lite)) {
             val t = SystemClock.uptimeMillis()
             val more = step(((t - last) / 1000f).coerceIn(0f, 0.1f))
             last = t

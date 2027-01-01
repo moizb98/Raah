@@ -139,8 +139,11 @@ class MusicActivity : Activity() {
         val mood = known?.mood ?: Mood.CALM
         tape.mood = mood
         lights.show(mood, playing)
-        ui.choose(calm, known != null && mood == Mood.CALM)
-        ui.choose(energetic, known != null && mood == Mood.ENERGETIC)
+        // Only when it changes: a new background every second would keep the screen busy for nothing.
+        if (calm.isSelected != (known?.mood == Mood.CALM) || energetic.isSelected != (known?.mood == Mood.ENERGETIC)) {
+            ui.choose(calm, known?.mood == Mood.CALM)
+            ui.choose(energetic, known?.mood == Mood.ENERGETIC)
+        }
         judge.visibility = if (ear.state == Ear.State.NOT_ALLOWED) View.VISIBLE else View.GONE
         // Each song is judged once. A mood that the owner chose is never changed.
         val song = "${s?.title}|${s?.artist}"

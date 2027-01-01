@@ -10,6 +10,7 @@
 - The colours have English names. Your chosen colour stays.
 - Settings > Your car: "My Yaris", a drawing or your own photo. The twelve drawings are unchanged.
 - Lite mode is now off at first. Switch it on if the screen is not smooth.
+- If the unit cannot keep up with the moving pictures, Raah shows half as many, evenly spaced. The car log says how many a second it managed.
 - New letters, Barlow and Amiri Quran, both free (SIL Open Font License).
 
 ## Speed chime and Sport

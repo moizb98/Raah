@@ -156,6 +156,24 @@ class ScreenTest {
             assertTrue("${v.contentDescription} at ${p[1]}", p[1] >= q[1] && p[1] + v.height <= q[1] + root.height) }
     }
 
+    /** An event for other apps every second would keep the head unit busy, and no test tool could read the screen. */
+    @Test fun `a resting music screen is quiet`() {
+        val a = musicScreen()
+        val am = org.robolectric.Shadows.shadowOf(a.getSystemService(android.view.accessibility.AccessibilityManager::class.java))
+        am.setEnabled(true); am.setTouchExplorationEnabled(false)
+        var layouts = 0
+        a.findViewById<View>(android.R.id.content).viewTreeObserver.addOnGlobalLayoutListener { layouts++ }
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(5, java.util.concurrent.TimeUnit.SECONDS)
+        val sent = am.sentAccessibilityEvents
+        assertEquals("$layouts layouts, events $sent", 0, sent.size + layouts)
+    }
+
+    @Test fun `a slow unit gets half the pictures`() {
+        val skipped = (1..400).count { Moving.skip(c, it * 40_000_000L, false) }
+        assertEquals("only after the first 180", 110.0, skipped.toDouble(), 1.0)
+        assertTrue(Journal.read(c).toString(), Journal.read(c).any { "Moving pictures: 25 a second, so Raah shows half as many" in it })
+    }
+
     private fun musicScreen() = Robolectric.buildActivity(MusicActivity::class.java).setup().get()
 
     @Test fun `the music screen and the moods it remembers`() {
