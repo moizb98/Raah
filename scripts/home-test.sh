@@ -99,6 +99,29 @@ note "With GPS off: $(grep -oE 'text="[^"]*"' <<< "$S" | grep -v '""' | sed -n 4
 adb shell settings put secure location_providers_allowed +gps
 if prefs | grep -qE "74\.35|31\.5"; then fail "position was saved"; else pass "position is never saved"; fi
 
+# Drives, fuel and service, typed as the owner would.
+type_in() { # the nth empty or filled box, then the text
+  local b; b=$(ui | grep -oE 'class="android.widget.EditText"[^>]*bounds="[^"]*"' | sed -n "$1p" | grep -oE '[0-9]+' | tail -4 | xargs)
+  read -r x1 y1 x2 y2 <<< "$b"; adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2)); sleep 1; adb shell input text "$2"; sleep 1; adb shell input keyevent 111; sleep 1
+}
+# Small texts inside a card that can be tapped as a whole.
+press() {
+  local b; b=$(ui | grep -oE "text=\"$1\"[^>]*bounds=\"[^\"]*\"" | head -1 | grep -oE '[0-9]+' | tail -4 | xargs)
+  if [ -z "$b" ]; then fail "text not found: $1"; return 1; fi
+  read -r x1 y1 x2 y2 <<< "$b"; adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2)); sleep 1
+}
+press "This drive"; shot 12-drive; expect "the trip card opens the drives" "Average speed" "$(ui)"
+tap "Start a new drive"; tap "Tap again to confirm"; sleep 1
+expect "the finished drive is filed" "^[0-9]+,[0-9]+,[1-9].*,end" "$(adb shell run-as $PKG cat /data/data/$PKG/files/drives.csv)"
+tap "History"; shot 13-history; expect "and listed" "Finished drives" "$(ui)"
+tap "Fuel"; tap "Add a fill"; type_in 1 35; type_in 2 250; type_in 3 10000; shot 14-fill; tap "Save"
+expect "a fill can be typed and saved" ",35.00,250.00,10000,full,end" "$(adb shell run-as $PKG cat /data/data/$PKG/files/fuel.csv)"
+adb shell pm grant $PKG android.permission.WRITE_EXTERNAL_STORAGE; tap "Export as CSV"; sleep 1
+expect "the fuel log can be exported" "35.00,250.00,8750,10000,yes" "$(adb shell cat /sdcard/Download/Raah/raah-fuel.csv)"
+tap "Service"; press "Tap to set a reminder"; tap "5,000"; shot 15-service
+expect "a service reminder can be set" 'service.oil.every">5000' "$(prefs)"
+adb shell am start -n $PKG/.HomeActivity >/dev/null; sleep 2
+
 adb shell cmd package set-home-activity $PKG/.HomeAlias >/dev/null 2>&1
 if home_now | grep -q "$PKG"; then fail "Raah became home without being asked"; else pass "installing Raah does not change the home screen"; fi
 tap "Raah settings"; tap "Home screen"; tap "Make Raah the home screen"; sleep 2; shot 07-choose-home

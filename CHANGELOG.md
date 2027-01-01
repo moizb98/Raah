@@ -1,5 +1,14 @@
 # Changelog
 
+## Next - drives, fuel and service
+
+- Tap the trip card for your drives. Just after the car starts, it shows a summary of the last drive.
+- History: every finished drive, with totals for this week, last week, this month and last month.
+- Fuel cost of each drive, from your own km per litre and petrol price. Old drives keep the price of their day.
+- Fuel log: date, litres, price and odometer. Shows real km per litre between full tanks, cost per km and monthly spend. Exports as CSV.
+- Service reminders for oil, tyres, air filter and AC filter. You choose the distance.
+- A new drive starts after more than 30 minutes off, instead of 2 hours.
+
 ## 0.2.15 and later - after the first drive
 
 - Welcome: still comes when the unit closed Raah while it slept. If the sound system does not start, Raah tries again, and the sound can start 3 or 6 seconds later.

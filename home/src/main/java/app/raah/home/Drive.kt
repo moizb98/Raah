@@ -24,9 +24,9 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 
-/** Live GPS values and the trip. The position is never logged, and only [Parking] may keep it. */
+/** Live GPS values and the trip. The position stays in memory and is never saved, shown or logged. */
 object Drive : LocationListener {
-    /** Used for sunset and for the parking spot. */
+    /** Used only for sunset. */
     var location: Location? = null; private set
     /** The latest reading that has a speed. Some units send each position twice, once without and once with it. */
     private var reading: Location? = null
@@ -37,8 +37,6 @@ object Drive : LocationListener {
     private var lastSaved = 0L
     private var saved = Trip()
     private var app: Context? = null
-    /** Seconds the car has been standing, to save the spot once at each stop. */
-    private var stood = 0.0
     /** True from the key being turned until the new drive is under way: the home screen then shows the last drive. */
     var justStarted = false; private set
 
@@ -85,7 +83,7 @@ object Drive : LocationListener {
 
     fun save(c: Context) {
         lastSaved = SystemClock.elapsedRealtime()
-        if (loaded && trip != saved) { Store.saveTrip(c, trip, *Parking.toSave(c, location)); saved = trip }
+        if (loaded && trip != saved) { Store.saveTrip(c, trip); saved = trip }
     }
 
     fun saveSometimes(c: Context) { if (SystemClock.elapsedRealtime() - lastSaved > 10_000) save(c) }
@@ -115,10 +113,6 @@ object Drive : LocationListener {
             val gap = (l.elapsedRealtimeNanos - before.elapsedRealtimeNanos) / 1_000_000
             trip = trip.plus(l.speed.toDouble(), gap, if (l.hasAccuracy()) l.accuracy.toDouble() else 99.0, goodTime(l.time, System.currentTimeMillis()))
             if (trip.real) justStarted = false
-            // The power may go at any moment after the car stops, so the spot is saved as soon as it stands still.
-            val was = stood
-            stood = if (l.speed * 3.6 < STANDING_KMH) stood + gap / 1000.0 else 0.0
-            if (was < 3 && stood >= 3) app?.let(::save)
         }
     }
 

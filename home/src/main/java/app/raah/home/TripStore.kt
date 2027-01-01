@@ -1,13 +1,17 @@
 package app.raah.home
 
+import android.content.ContentValues
 import android.content.Context
-import android.location.Location
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import java.io.File
 import java.io.FileOutputStream
 
 /** All finished drives, one line each, in a file that only grows. Holds no positions. */
 object History {
     private var cache: List<Past>? = null
+    private var sum = 0.0
     private fun file(c: Context) = File(c.applicationContext.filesDir, "drives.csv")
 
     fun add(c: Context, t: Trip) {
@@ -19,16 +23,18 @@ object History {
         } catch (e: Exception) {
             Journal.add(c, "The last drive could not be saved: ${e.javaClass.simpleName}")
         }
-        cache = before + p
+        keep(before + p)
     }
 
     /** Oldest first. Includes very short drives, which count for the service but are not listed. */
     fun all(c: Context): List<Past> = cache ?: try {
         val f = file(c)
-        (if (f.exists()) readHistory(f.readLines()) else emptyList()).also { cache = it }
+        (if (f.exists()) readHistory(f.readLines()) else emptyList()).also(::keep)
     } catch (_: Exception) {
         emptyList()
     }
+
+    private fun keep(all: List<Past>) { cache = all; sum = all.sumOf { it.trip.metres } }
 
     fun last(c: Context): Past? = all(c).lastOrNull { it.trip.real }
 
@@ -36,14 +42,78 @@ object History {
     fun current(c: Context): Past { Drive.load(c); return Past(Drive.trip, Fuel.rate(c)) }
 
     /** Every metre Raah has measured. */
-    fun metres(c: Context): Double = all(c).sumOf { it.trip.metres } + current(c).trip.metres
+    fun metres(c: Context): Double = all(c).let { sum } + current(c).trip.metres
 
     /** Forget the copy in memory, for tests. */
     fun reload() { cache = null }
 }
 
 object Fuel {
-    fun kmPerLitre(c: Context) = typedNumber(Store.get(c, "fuel.kmpl"), KM_PER_LITRE)
+    private var cache: List<Fill>? = null
+    private var measured: Usage? = null
+    private fun file(c: Context) = File(c.applicationContext.filesDir, "fuel.csv")
+
+    /** Every fill, in the order of the odometer. */
+    fun fills(c: Context): List<Fill> = cache ?: try {
+        val f = file(c)
+        keep(if (f.exists()) f.readLines().mapNotNull(Fill::decode) else emptyList())
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    private fun keep(all: List<Fill>) = all.sortedBy { it.odometer }.also { cache = it; measured = usage(it) }
+
+    /** Writes a new file and then swaps it in, so that a power cut leaves either the old log or the new one. */
+    private fun write(c: Context, all: List<Fill>): Boolean = try {
+        val tmp = File(file(c).path + ".tmp")
+        FileOutputStream(tmp).use { it.write(all.joinToString("") { f -> f.encode() + "\n" }.toByteArray()); it.fd.sync() }
+        val ok = tmp.renameTo(file(c))
+        if (ok) keep(all)
+        ok
+    } catch (_: Exception) {
+        false
+    }
+
+    /** The newest price is also used for the cost of drives. */
+    fun add(c: Context, f: Fill): Boolean {
+        val all = fills(c) + f
+        if (!write(c, all)) return false
+        if (f.odometer == all.maxOf { it.odometer }) Store.put(c, "fuel.price" to f.price.toString())
+        return true
+    }
+
+    fun remove(c: Context, f: Fill): Boolean = write(c, fills(c) - f)
+
+    /** From two or more full tanks in the log, or null. */
+    fun measured(c: Context): Usage? { fills(c); return measured }
+
+    /** Measured if the log allows it, otherwise what the owner typed. */
+    fun kmPerLitre(c: Context) = measured(c)?.kmPerLitre ?: typedNumber(Store.get(c, "fuel.kmpl"), KM_PER_LITRE)
+
+    /** Saves the log where a file manager can copy it to a USB stick. Returns the place in plain words, or null. */
+    fun export(c: Context): String? = try {
+        val name = "raah-fuel.csv"
+        val text = fuelCsv(fills(c)).toByteArray()
+        if (Build.VERSION.SDK_INT >= 29) {
+            val v = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.MIME_TYPE, "text/csv")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Raah")
+            }
+            val uri = c.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v)!!
+            c.contentResolver.openOutputStream(uri)!!.use { it.write(text) }
+        } else {
+            @Suppress("DEPRECATION")
+            val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Raah")
+            dir.mkdirs()
+            FileOutputStream(File(dir, name)).use { it.write(text); it.fd.sync() }
+        }
+        "Download / Raah / $name"
+    } catch (_: Exception) {
+        null
+    }
+
+    fun reload() { cache = null }
     fun price(c: Context) = typedNumber(Store.get(c, "fuel.price"), PRICE)
     fun rate(c: Context) = fuelRate(kmPerLitre(c), price(c))
 }
@@ -55,37 +125,13 @@ object Services {
 
     private fun due(c: Context, s: Service, metres: Double): Due {
         val base = Store.get(c, "service.${s.key}.base")?.toDoubleOrNull() ?: 0.0
-        return Due(s, Store.int(c, "service.${s.key}.every", 0), ((metres - base) / 1000).toInt().coerceAtLeast(0))
+        return Due(s, Store.int(c, "service.${s.key}.every", 0), ((metres - base) / 1000 + 0.001).toInt().coerceAtLeast(0))
     }
 
     fun every(c: Context, s: Service, km: Int) = Store.put(c, "service.${s.key}.every" to km.toString())
 
     /** [km] already driven since the job was last done: 0 when it was done today. */
     fun since(c: Context, s: Service, km: Int) = Store.put(c, "service.${s.key}.base" to (History.metres(c) - km.coerceAtLeast(0) * 1000.0).toString())
-}
-
-/**
- * Where the car last stood. Two spots are kept and always overwritten: "here" follows the car, because nothing warns
- * Raah before the key is turned off, and "parked" is where "here" was when the car had been off.
- */
-object Parking {
-    fun on(c: Context) = Store.on(c, "park", true)
-    fun spot(c: Context) = Spot.decode(Store.get(c, "park.last"))
-
-    fun toSave(c: Context, l: Location?): Array<Pair<String, String?>> {
-        if (l == null || !on(c) || !l.hasAccuracy() || l.accuracy > 50) return emptyArray()
-        return arrayOf("park.here" to Spot(l.latitude, l.longitude, goodTime(l.time, System.currentTimeMillis())).encode())
-    }
-
-    /** The car was off for [off] minutes. */
-    fun stopped(c: Context, off: Long?) {
-        val here = Store.get(c, "park.here") ?: return
-        if (on(c) && parkedLongEnough(off)) Store.put(c, "park.last" to here)
-    }
-
-    /** Switching it off also deletes both spots. */
-    fun switch(c: Context, on: Boolean) =
-        if (on) Store.putOn(c, "park", true) else Store.put(c, "park" to "0", "park.here" to null, "park.last" to null)
 }
 
 /** What the trip card on the home screen says, whatever that screen looks like. */
@@ -96,11 +142,11 @@ data class TripCard(val title: String, val distance: String, val time: String, v
             val shown = last ?: History.current(c)
             val service = urgent(Services.all(c))
             val note = when {
-                service != null -> "${service.service.label}: ${service.text()}"
+                service != null -> service.brief()
                 last == null && !shown.trip.real -> "Tap for your drives"
-                else -> shown.cost?.let { "Fuel about ${money(it)}" } ?: "Tap for details"
+                else -> shown.cost?.let { "${money(it)} fuel" } ?: "Tap for details"
             }
-            return TripCard(if (last != null) "Last drive" else "This trip", "${distanceText(shown.trip.metres)} km", durationText(shown.trip.seconds), note)
+            return TripCard(if (last != null) "Last drive" else "This drive", "${distanceText(shown.trip.metres)} km", durationText(shown.trip.seconds), note)
         }
     }
 }

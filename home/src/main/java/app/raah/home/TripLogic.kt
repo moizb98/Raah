@@ -35,7 +35,7 @@ data class Past(val trip: Trip, val rate: Double?) {
 /** Reads the history, oldest first. If the power went while a drive was being filed, it can appear twice: the later one counts. */
 fun readHistory(lines: List<String>): List<Past> {
     val found = LinkedHashMap<Any, Past>()
-    lines.forEachIndexed { i, line -> Past.decode(line)?.let { found[if (it.trip.start > 0) it.trip.start else "line $i"] = it } }
+    lines.forEach { line -> Past.decode(line)?.let { found[if (it.trip.start > 0) it.trip.start else line] = it } }
     return found.values.toList()
 }
 
@@ -71,19 +71,80 @@ fun typedNumber(s: String?, allowed: ClosedFloatingPointRange<Double>): Double? 
 
 val KM_PER_LITRE = 2.0..60.0
 val PRICE = 1.0..5000.0
+val LITRES = 0.5..150.0
+val ODOMETER = 1.0..2_000_000.0
 
 /** Rupees per km. Null until both numbers are known: Raah never guesses them. */
 fun fuelRate(kmPerLitre: Double?, price: Double?): Double? = if (kmPerLitre == null || price == null) null else price / kmPerLitre
 
 fun money(rs: Double): String = "Rs ${String.format(Locale.US, "%,d", rs.roundToInt())}"
 
+/** One visit to the petrol station. [day] is written as 2027-01-31, [price] is for one litre. */
+data class Fill(val day: String, val litres: Double, val price: Double, val odometer: Int, val full: Boolean) {
+    val cost get() = litres * price
+    fun encode() = String.format(Locale.US, "%s,%.2f,%.2f,%d,%s,end", day, litres, price, odometer, if (full) "full" else "part")
+
+    companion object {
+        fun decode(line: String): Fill? {
+            val p = line.split(",")
+            if (p.size != 6 || p[5] != "end" || !p[0].matches(Regex("\\d{4}-\\d\\d-\\d\\d"))) return null
+            return Fill(p[0], p[1].toDoubleOrNull() ?: return null, p[2].toDoubleOrNull() ?: return null, p[3].toIntOrNull() ?: return null, p[4] == "full")
+        }
+    }
+}
+
+/** Why this fill cannot be right, or null. The odometer never runs backwards. */
+fun fillProblem(all: List<Fill>, new: Fill): String? {
+    val before = all.filter { it.day < new.day }.maxByOrNull { it.odometer }
+    val after = all.filter { it.day > new.day }.minByOrNull { it.odometer }
+    return when {
+        before != null && new.odometer <= before.odometer -> "The odometer must be above ${number(before.odometer)} km, as on ${before.day}"
+        after != null && new.odometer >= after.odometer -> "The odometer must be below ${number(after.odometer)} km, as on ${after.day}"
+        all.any { it.odometer == new.odometer } -> "There is already a fill at ${number(new.odometer)} km"
+        else -> null
+    }
+}
+
+data class Usage(val kmPerLitre: Double, val costPerKm: Double)
+
+/**
+ * Real fuel use, measured from one full tank to a later full tank: only then is the petrol bought in between
+ * equal to the petrol burnt. Null until there are two full tanks, or when the result cannot be true.
+ */
+fun usage(fills: List<Fill>): Usage? {
+    val s = fills.sortedBy { it.odometer }
+    val a = s.indexOfFirst { it.full }
+    val b = s.indexOfLast { it.full }
+    if (a < 0 || b <= a) return null
+    val burnt = s.subList(a + 1, b + 1)
+    val km = (s[b].odometer - s[a].odometer).toDouble()
+    val kmPerLitre = km / burnt.sumOf { it.litres }
+    return if (kmPerLitre in KM_PER_LITRE) Usage(kmPerLitre, burnt.sumOf { it.cost } / km) else null
+}
+
+/** The same, from the full tank before [fill] up to it. */
+fun usageAt(fills: List<Fill>, fill: Fill): Usage? {
+    if (!fill.full) return null
+    val until = fills.sortedBy { it.odometer }.filter { it.odometer <= fill.odometer }
+    val from = until.dropLast(1).indexOfLast { it.full }
+    return if (from < 0) null else usage(until.drop(from))
+}
+
+/** Money spent in a month written as 2027-01. */
+fun spent(fills: List<Fill>, month: String) = fills.filter { it.day.startsWith(month) }.sumOf { it.cost }
+
+fun fuelCsv(fills: List<Fill>): String = fills.sortedBy { it.odometer }.joinToString("", "Date,Litres,Price per litre (Rs),Total (Rs),Odometer (km),Full tank,Km per litre since the last full tank\r\n") { f ->
+    String.format(Locale.US, "%s,%.2f,%.2f,%.0f,%d,%s,%s\r\n", f.day, f.litres, f.price, f.cost, f.odometer, if (f.full) "yes" else "no",
+        usageAt(fills, f)?.let { String.format(Locale.US, "%.1f", it.kmPerLitre) } ?: "")
+}
+
 // ---------------------------------------------------------------- service
 
-enum class Service(val key: String, val label: String) {
-    OIL("oil", "Engine oil and oil filter"),
-    TYRES("tyres", "Tyre rotation"),
-    AIR("air", "Engine air filter"),
-    CABIN("cabin", "AC filter"),
+enum class Service(val key: String, val label: String, val short: String) {
+    OIL("oil", "Engine oil and oil filter", "Oil"),
+    TYRES("tyres", "Tyre rotation", "Tyres"),
+    AIR("air", "Engine air filter", "Air filter"),
+    CABIN("cabin", "AC filter", "AC filter"),
 }
 
 /** [every] is 0 while the reminder is off. */
@@ -99,27 +160,12 @@ data class Due(val service: Service, val every: Int, val sinceKm: Int) {
         left == 0 -> "Due now"
         else -> "${number(left)} km left"
     }
+
+    /** For the home screen, where about 18 letters fit. */
+    fun brief(): String = if (now) "${service.short} due" else "${service.short} in $left km"
 }
 
 fun number(n: Int): String = String.format(Locale.US, "%,d", n)
 
 /** The most urgent reminder that is due or close, or null. */
 fun urgent(all: List<Due>): Due? = all.filter { it.soon }.minByOrNull { it.left }
-
-// ---------------------------------------------------------------- parking
-
-data class Spot(val lat: Double, val lon: Double, val at: Long) {
-    fun encode() = String.format(Locale.US, "%.6f,%.6f,%d", lat, lon, at)
-    fun text() = String.format(Locale.US, "%.5f, %.5f", lat, lon)
-
-    companion object {
-        fun decode(s: String?): Spot? {
-            val p = s?.split(",") ?: return null
-            if (p.size != 3) return null
-            return Spot(p[0].toDoubleOrNull() ?: return null, p[1].toDoubleOrNull() ?: return null, p[2].toLongOrNull() ?: return null)
-        }
-    }
-}
-
-/** The screen going off for a moment is not parking. An unknown time counts, because the unit did restart. */
-fun parkedLongEnough(off: Long?): Boolean = off == null || off >= 5

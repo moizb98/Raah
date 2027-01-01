@@ -53,6 +53,13 @@ class ScreenTest {
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
     }
 
+    @Before fun noDrives() {
+        listOf("drives.csv", "fuel.csv").forEach { File(c.filesDir, it).delete() }
+        History.reload(); Fuel.reload()
+        Drive.newTrip(c)
+        History.reload(); File(c.filesDir, "drives.csv").delete()
+    }
+
     private fun app(label: String, pkg: String, category: String) {
         val name = ComponentName(pkg, "$pkg.Main")
         val pm = shadowOf(c.packageManager)
@@ -80,7 +87,10 @@ class ScreenTest {
         }
     }
 
-    private fun shot(a: Activity, name: String) = shot(a.findViewById<View>(android.R.id.content), name)
+    /** A page that redrew itself is measured only once the system gets a turn. */
+    private fun settle() = shadowOf(android.os.Looper.getMainLooper()).idle()
+    private fun shot(a: Activity, name: String): Bitmap { settle(); return shot(a) { name } }
+    private fun shot(a: Activity, name: () -> String) = shot(a.findViewById<View>(android.R.id.content), name())
     private fun shot(v: View, name: String): Bitmap {
         val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
         v.draw(Canvas(b))
@@ -92,6 +102,7 @@ class ScreenTest {
 
     /** Every control must be at least 64 dp, and no button text may be cut off. */
     private fun check(a: Activity, name: String) {
+        settle()
         for (v in all(a.findViewById(android.R.id.content))) {
             if (v.visibility != View.VISIBLE || v.width == 0) continue
             val what = "$name: ${(v as? TextView)?.text ?: v.contentDescription ?: v.javaClass.simpleName}"
@@ -238,5 +249,67 @@ class ScreenTest {
         repeat(2) { Guard.starting(c) }; assertTrue(HomeChoice.offered(c))
         Guard.fine(c); repeat(2) { Guard.starting(c) }; assertTrue(HomeChoice.offered(c))
         Guard.starting(c); assertFalse(HomeChoice.offered(c)); assertNotNull(Guard.message(c))
+    }
+
+    // ---------------------------------------------------------------- drives, fuel and service
+
+    private fun trips(page: Int) = Robolectric.buildActivity(TripsActivity::class.java, Intent().putExtra(TripsActivity.PAGE, page)).setup().get()
+    private fun tap(a: Activity, s: String) = all(a.findViewById(android.R.id.content)).filterIsInstance<TextView>().first { it.text.toString() == s }.performClick()
+    private fun past(hoursAgo: Int, km: Double, rate: Double? = 19.2) = System.currentTimeMillis().let { now ->
+        Past(Trip(km * 1000, km * 110, km * 30, now - hoursAgo * 3_600_000L - (km * 110_000).toLong(), now - hoursAgo * 3_600_000L), rate)
+    }
+    private fun fileDrives(vararg p: Past) { File(c.filesDir, "drives.csv").writeText(p.joinToString("") { it.encode() + "\n" }); History.reload() }
+
+    @Test fun `every drives page, full and empty`() {
+        for (p in 0..3) { val a = trips(p); shot(a, "trips-empty-$p"); check(a, "trips empty $p") }
+        fileDrives(past(200, 31.4, null), past(50, 8.3), past(26, 12.9), past(3, 14.2))
+        Store.put(c, "fuel.kmpl" to "13", "fuel.price" to "250", "service.oil.every" to "5000")
+        Services.since(c, Service.OIL, 4680)
+        drive()
+        for (p in 0..3) { val a = trips(p); shot(a, "trips-$p"); check(a, "trips $p") }
+        assertTrue("fuel cannot be typed while moving", all(trips(2).findViewById(android.R.id.content)).none { it is EditText })
+        assertTrue("the service is on the home card", "Oil in 320 km" in texts(home()))
+        val s = trips(3); tap(s, "Service"); all(s.findViewById(android.R.id.content)).first { it is ViewGroup && it.isClickable }.performClick()
+        shot(s, "trips-service"); check(s, "service")
+        tap(s, "It was done today"); assertEquals("one tap is not enough", 4680, Services.due(c, Service.OIL).sinceKm)
+        tap(s, "Tap again to confirm"); assertEquals(0, Services.due(c, Service.OIL).sinceKm)
+        tap(s, "+ 1,000"); assertEquals(1000, Services.due(c, Service.OIL).sinceKm)
+    }
+
+    @Test @Config(qualifiers = "w640dp-h696dp-land-mdpi") fun `drives in split-screen`() {
+        fileDrives(past(3, 14.2)); for (p in 0..3) { val a = trips(p); shot(a, "trips-split-$p"); check(a, "trips split $p") }
+    }
+
+    @Test fun `a finished drive is filed, and shown first after the next start`() {
+        Settings.Global.putInt(c.contentResolver, Settings.Global.BOOT_COUNT, 9)
+        Starter.setupFinished(c)
+        for (i in 0..20) { SystemClock.sleep(1000); Drive.onLocationChanged(Location("gps").apply { speed = 20f; accuracy = 7f; time = 1_798_800_000_000 + i * 1000; elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos() }) }
+        Starter.slept(c)
+        SystemClock.sleep(31 * 60_000)
+        // GPS answers before anything else has noticed the key: this must not join the old drive.
+        for (i in 0..2) { SystemClock.sleep(1000); Drive.onLocationChanged(Location("gps").apply { speed = 10f; accuracy = 7f; time = 1_798_802_000_000 + i * 1000; elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos() }) }
+        val last = History.last(c)!!
+        assertEquals(400.0, last.trip.metres, 1.0); assertEquals(1_798_800_020_000, last.trip.end); assertEquals(20.0, Drive.trip.metres, 1.0)
+        assertTrue("Last drive" in texts(home())); shot(trips(0), "trips-after-start")
+        History.reload(); assertEquals("it is on the disk", 400.0, History.last(c)!!.trip.metres, 1.0)
+        for (i in 0..20) { SystemClock.sleep(1000); Drive.onLocationChanged(Location("gps").apply { speed = 20f; accuracy = 7f; elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos() }) }
+        assertTrue("This drive" in texts(home()))
+        assertEquals(840.0, History.metres(c), 2.0)
+    }
+
+    @Test fun `fuel is typed, checked, saved and exported`() {
+        fun type(a: Activity, vararg v: String) = all(a.findViewById(android.R.id.content)).filterIsInstance<EditText>().forEachIndexed { i, e -> e.setText(v[i]) }
+        val a = trips(2)
+        tap(a, "Add a fill"); shot(a, "trips-fill"); check(a, "fill")
+        type(a, "35", "250.5", ""); tap(a, "Save"); assertTrue("Check the odometer" in texts(a))
+        type(a, "35", "250.5", "10000"); tap(a, "Save"); assertEquals(1, Fuel.fills(c).size)
+        tap(a, "Add a fill"); type(a, "30", "260", "9000"); tap(a, "Save"); assertEquals("below the last one on a later day is refused only by date", 2, Fuel.fills(c).size)
+        tap(a, "Delete"); tap(a, "Tap again to confirm"); assertEquals(1, Fuel.fills(c).size)
+        Fuel.fills(c).forEach { Fuel.remove(c, it) }
+        Fuel.add(c, Fill("2026-12-20", 35.0, 250.5, 10_000, true)); Fuel.add(c, Fill("2026-12-30", 30.0, 260.0, 10_420, true))
+        assertEquals(260.0, Fuel.price(c)!!, 0.0)
+        Fuel.reload(); assertEquals(14.0, Fuel.measured(c)!!.kmPerLitre, 0.01); assertEquals(260 / 14.0, Fuel.rate(c)!!, 0.01)
+        val b = trips(2); shot(b, "trips-fuel-log"); check(b, "fuel log"); assertTrue("14.0" in texts(b))
+        assertNotNull(Fuel.export(c))
     }
 }

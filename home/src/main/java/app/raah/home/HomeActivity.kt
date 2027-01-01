@@ -191,7 +191,7 @@ class HomeActivity : Activity() {
             setOnLongClickListener {
                 Drive.newTrip(this@HomeActivity)
                 refresh()
-                toast("New trip started")
+                toast("New drive started")
                 true
             }
         }, LinearLayout.LayoutParams(0, MATCH_PARENT, 0.82f).apply { leftMargin = ui.dp(12) })
