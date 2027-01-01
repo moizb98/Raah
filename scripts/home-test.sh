@@ -166,19 +166,12 @@ adb shell settings put secure location_providers_allowed -gps; sleep 7
 type_in 1 35; type_in 2 250; type_in 3 10000; shot 14-fill
 note "Keyboard: $KEYBOARD. Save button: $(ui | grep -oE 'text="Save"[^>]*bounds="[^"]*"' | grep -oE 'bounds.*')"; tap "Save"
 expect "a fill can be typed and saved" ",35.00,250.00,10000,full,end" "$(adb shell run-as $PKG cat /data/data/$PKG/files/fuel.csv)"
+note "After Save: $(ui | grep -oE 'text="[^"]+"' | sed -n 6,20p | tr '\n' ' ')"
 adb shell pm grant $PKG android.permission.WRITE_EXTERNAL_STORAGE; tap "Export as CSV"; sleep 1
 expect "the fuel log can be exported" "35.00,250.00,8750,10000,yes" "$(adb shell cat /sdcard/Download/Raah/raah-fuel.csv)"
 # The next fill starts with the last price. Typing must replace it, not add to it.
 tap "Add a fill"; type_in 1 30; type_in 2 260; type_in 3 10400; tap "Save"
 expect "a new price replaces the remembered one" ",30.00,260.00,10400,full,end" "$(adb shell run-as $PKG cat /data/data/$PKG/files/fuel.csv)"
-# TEMPORARY: repeats the fill to find why it failed once (run 53167122450). Notes only, never fails the run.
-for run in $(seq 1 12); do
-  adb shell rm -f /data/data/$PKG/files/fuel.csv
-  adb shell am start -S -W -n $PKG/.TripsActivity --ei page 2 >/dev/null; sleep 1; tap "Add a fill"
-  type_in 1 35; type_in 2 250; type_in 3 10000; tap "Save"; F=$(adb shell cat /data/data/$PKG/files/fuel.csv 2>&1)
-  if grep -q ",35.00,250.00,10000,full,end" <<< "$F"; then echo "LOOP $run ok"; else echo "LOOP $run BAD file: $F ~ screen: $(ui | grep -oE 'text="[^"]+"' | tr '\n' ' ')"; fi
-done
-adb shell am start -S -W -n $PKG/.TripsActivity --ei page 2 >/dev/null; sleep 1
 tap "Service"; press "Tap to set a reminder"; tap "5,000"; shot 15-service
 expect "a service reminder can be set" 'service.oil.every">5000' "$(prefs)"
 adb shell settings put secure location_providers_allowed +gps
