@@ -116,6 +116,7 @@ object HomeChoice {
  */
 object Guard {
     private const val MAX_UNFINISHED = 3
+    private const val MAX_CLOSED = 3
 
     fun install(c: Context) {
         val next = Thread.getDefaultUncaughtExceptionHandler()
@@ -138,8 +139,37 @@ object Guard {
         if (n >= MAX_UNFINISHED) stepAside(c, "Raah did not finish starting $n times in a row")
     }
 
+    // ---- closings that leave no error message: a fault in the graphics driver, or Android giving up on a frozen screen
+
+    private fun flag(c: Context) = java.io.File(c.filesDir, "on-screen")
+    private fun now(c: Context) = "${Settings.Global.getInt(c.contentResolver, Settings.Global.BOOT_COUNT, -1)} ${c.packageManager.getPackageInfo(c.packageName, 0).lastUpdateTime}"
+
+    /** A small file that exists only while the home screen is shown. */
+    fun shown(c: Context, on: Boolean) {
+        try { if (on) flag(c).writeText(now(c)) else flag(c).delete() } catch (_: Exception) { }
+        Watch.on(c, on)
+    }
+
+    /**
+     * Called when Raah starts. If the file is still there, the last Raah ended in front of the owner. It then goes back to
+     * Lite mode, and after the third time the unit's own home screen takes over.
+     */
+    fun lookBack(c: Context) {
+        val f = flag(c)
+        val last = try { if (f.exists()) f.readText() else return } catch (_: Exception) { return }
+        f.delete()
+        // After a power cut or an update this is normal.
+        if (last != now(c)) return
+        // Only closings within a day of each other count together.
+        val at = System.currentTimeMillis()
+        val n = if (at - (Store.get(c, "guard.closedAt")?.toLongOrNull() ?: 0) < 86_400_000) Store.int(c, "guard.closed", 0) + 1 else 1
+        Journal.add(c, "Raah was closed while it was on the screen ($n). Lite mode was ${if (Store.lite(c)) "on" else "off, now on"}")
+        Store.put(c, "guard.closed" to n.toString(), "guard.closedAt" to at.toString(), "lite" to "1")
+        if (n >= MAX_CLOSED) { Store.put(c, "guard.closed" to null); stepAside(c, "Raah was closed unexpectedly $n times") }
+    }
+
     fun fine(c: Context) { if (Store.get(c, "guard.unfinished") != null) Store.put(c, "guard.unfinished" to null) }
-    fun reset(c: Context) = Store.put(c, "guard.unfinished" to null, "guard.message" to null)
+    fun reset(c: Context) = Store.put(c, "guard.unfinished" to null, "guard.message" to null, "guard.closed" to null)
     fun message(c: Context) = Store.get(c, "guard.message")
 
     private fun stepAside(c: Context, why: String) {
@@ -152,10 +182,39 @@ object Guard {
     }
 }
 
+/** Notes in the car log when the home screen does not answer for three seconds, and where it was busy. */
+object Watch {
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    @Volatile private var turn = 0
+
+    fun on(c: Context, on: Boolean) {
+        val mine = ++turn
+        if (!on) return
+        val app = c.applicationContext
+        Thread({
+            var noted = 0
+            while (mine == turn && noted < 5) {
+                val answer = java.util.concurrent.CountDownLatch(1)
+                main.post { answer.countDown() }
+                val from = SystemClock.uptimeMillis()
+                if (!answer.await(3, java.util.concurrent.TimeUnit.SECONDS) && mine == turn) {
+                    val busy = android.os.Looper.getMainLooper().thread.stackTrace
+                    val at = busy.firstOrNull { it.className.startsWith("app.raah") } ?: busy.firstOrNull()
+                    answer.await()
+                    noted++
+                    Journal.add(app, "Raah did not answer for ${(SystemClock.uptimeMillis() - from) / 1000} s, busy at ${at?.fileName}:${at?.lineNumber} ${at?.methodName}")
+                }
+                Thread.sleep(2000)
+            }
+        }, "watch").apply { isDaemon = true }.start()
+    }
+}
+
 class RaahApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Guard.install(this)
+        Guard.lookBack(this)
         Type.load(this)
     }
 }

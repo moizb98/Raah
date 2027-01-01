@@ -201,7 +201,7 @@ object Planting {
     val FULL = doubleArrayOf(11.0, 9.5, 2.4)
 }
 
-/** Pictures in use are shared between screens, so the home screen does not read them again each time it comes back. */
+/** Pictures in use are shared between screens, so that none is read twice. */
 private val inUse = HashMap<Int, java.lang.ref.WeakReference<Bitmap>>()
 
 fun picture(c: Context, id: Int, smaller: Int = 1): Bitmap = inUse[id * 4 + smaller]?.get()
@@ -233,13 +233,19 @@ class Plate(private val corners: FloatArray, private val ground: Int, private va
  * The living road: still pictures of sky, hills and tarmac, with the lane marks, posts, trees and the car's
  * wheels moved by plain calculation. It moves only at the speed that GPS reports, and rests when the car stands.
  */
-class RoadView(c: Context, val sky: Sky, private val yaris: Boolean, private val plateText: String, lite: Boolean) : View(c) {
+class RoadView(c: Context, val sky: Sky, private val yaris: Boolean, private val plateText: String, private val lite: Boolean) : View(c) {
+    private val moving = !lite
+    /**
+     * The whole scene as one finished picture, painted once without the graphics chip. In the car the moving scene, with
+     * its many small pieces, made the unit slow. Showing one picture is the lightest thing a screen can do.
+     */
+    private var still: Bitmap? = null
     private val road = picture(c, when (sky) { Sky.DAY -> R.drawable.road_day; Sky.DUSK -> R.drawable.road_dusk; Sky.NIGHT -> R.drawable.road_night })
     private val trees = when (sky) {
         Sky.DAY -> intArrayOf(R.drawable.tree_broad_day, R.drawable.tree_round_day, R.drawable.tree_shrub_day)
         Sky.DUSK -> intArrayOf(R.drawable.tree_broad_dusk, R.drawable.tree_round_dusk, R.drawable.tree_shrub_dusk)
         Sky.NIGHT -> intArrayOf(R.drawable.tree_broad_night, R.drawable.tree_round_night, R.drawable.tree_shrub_night)
-    }.map { picture(c, it) }
+    }.map { picture(c, it).apply { setHasMipMap(true) } }
     private val stone = picture(c, when (sky) { Sky.DAY -> R.drawable.stone_day; Sky.DUSK -> R.drawable.stone_dusk; Sky.NIGHT -> R.drawable.stone_night })
     private val car = if (yaris) picture(c, when (sky) { Sky.DAY -> R.drawable.yaris_day; Sky.DUSK -> R.drawable.yaris_dusk; Sky.NIGHT -> R.drawable.yaris_night }) else null
     private val wheels = if (yaris) picture(c, when (sky) { Sky.DAY -> R.drawable.wheels_day; Sky.DUSK -> R.drawable.wheels_dusk; Sky.NIGHT -> R.drawable.wheels_night }) else null
@@ -309,6 +315,7 @@ class RoadView(c: Context, val sky: Sky, private val yaris: Boolean, private val
 
     /** The speed in km/h as GPS gave it, or null when it is not known. The road then rolls to a stop. */
     fun drive(kmh: Int?) {
+        if (!moving) return
         wanted = (kmh ?: 0) / 3.6
         if (wanted > 0) motion.wake()
     }
@@ -356,6 +363,7 @@ class RoadView(c: Context, val sky: Sky, private val yaris: Boolean, private val
 
     /** The song as light along the road, in the owner's [colour]. It sinks to a thin line when the music stops. */
     fun music(play: Boolean, mood: Mood, colour: Int) {
+        if (!moving) return
         if (edge.color or OPAQUE != colour or OPAQUE) {
             edge.color = colour
             beams.colorFilter = PorterDuffColorFilter(colour, PorterDuff.Mode.MULTIPLY)
@@ -375,7 +383,15 @@ class RoadView(c: Context, val sky: Sky, private val yaris: Boolean, private val
     override fun onAttachedToWindow() { super.onAttachedToWindow(); motion.wake() }
     override fun onWindowVisibilityChanged(v: Int) { super.onWindowVisibilityChanged(v); if (v == VISIBLE) motion.wake() }
 
+    override fun onSizeChanged(w: Int, h: Int, oldW: Int, oldH: Int) { still = null }
+
     override fun onDraw(c: Canvas) {
+        if (moving) return scene(c)
+        val b = still ?: Bitmap.createBitmap(width.coerceAtLeast(1), height.coerceAtLeast(1), Bitmap.Config.ARGB_8888).also { scene(Canvas(it)); it.setHasAlpha(false); still = it }
+        c.drawBitmap(b, 0f, 0f, null)
+    }
+
+    private fun scene(c: Canvas) {
         val s = max(width / RoadCamera.WIDE, height / RoadCamera.HIGH)
         c.save()
         c.translate((width - RoadCamera.WIDE * s) * if (width < 900) 0.9f else 0.5f, (height - RoadCamera.HIGH * s) / 2)

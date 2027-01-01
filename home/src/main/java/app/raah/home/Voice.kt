@@ -49,7 +49,7 @@ object Voice {
             if (mine != turn) return@post
             turn++
             close()
-            if (ok) Store.put(app, "voice.for" to words, "voice.failed" to null) else { Store.put(app, "voice.failed" to words); Journal.add(app, "Spoken welcome not made: $why") }
+            if (ok) Store.put(app, "voice.for" to words, "voice.failed" to null) else { Store.put(app, "voice.failed" to words, "voice.why" to why); Journal.add(app, "Spoken welcome not made: $why") }
             done()
         }
         try {

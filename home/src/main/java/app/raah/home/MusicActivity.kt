@@ -199,7 +199,7 @@ class MusicActivity : Activity() {
  * Lamps, tail lights and oncoming lights of the night road behind the cassette, a little out of focus. They and the
  * road move with the mood of the song, not with the car, and rest when the music does.
  */
-class RoadLights(c: Context, lite: Boolean, private val road: RoadView, private val passing: (Float) -> Unit) : View(c) {
+class RoadLights(c: Context, private val lite: Boolean, private val road: RoadView, private val passing: (Float) -> Unit) : View(c) {
     private val disc = disc()
     private val light = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD) }
     private val shade = Paint()
@@ -226,9 +226,9 @@ class RoadLights(c: Context, lite: Boolean, private val road: RoadView, private 
     }
 
     fun show(m: Mood, play: Boolean) {
-        if (m == mood && play == playing) { if (play) motion.wake(); return }
+        if (m == mood && play == playing) { if (play && !lite) motion.wake(); return }
         mood = m; playing = play
-        invalidate(); motion.wake()
+        invalidate(); if (!lite) motion.wake()
     }
 
     fun roll(metres: Float) { travelled += metres; road.roll(metres.toDouble()); invalidate() }

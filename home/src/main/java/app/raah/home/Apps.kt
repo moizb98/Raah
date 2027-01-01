@@ -28,6 +28,16 @@ object Apps {
         return cache
     }
 
+    /** Looks for new or removed apps without holding up the screen. [changed] runs on the main thread, and only when needed. */
+    fun look(c: Context, changed: () -> Unit) {
+        val app = c.applicationContext
+        val before = cache
+        Thread {
+            try { if (refresh(app) != before) android.os.Handler(android.os.Looper.getMainLooper()).post(changed) } catch (_: Exception) { }
+        }.start()
+    }
+
+    fun list() = cache
     fun all(c: Context) = cache.ifEmpty { refresh(c) }
 
     fun icon(c: Context, a: AppEntry): Drawable = try {

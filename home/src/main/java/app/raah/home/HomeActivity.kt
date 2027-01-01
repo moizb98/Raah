@@ -33,6 +33,7 @@ class HomeActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private var builtFor = ""
     private var ticks = 0
+    private var builtLite = true
 
     // Some of these are only on the full screen and some only in split-screen.
     private var clock: TextView? = null
@@ -72,6 +73,9 @@ class HomeActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The manifest switches the graphics chip off for this screen. Only moving scenery needs it.
+        if (!Store.lite(this)) window.setFlags(android.view.WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED, android.view.WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED)
+        builtLite = Store.lite(this)
         Guard.starting(this)
         handler.postDelayed({ Guard.fine(this) }, 5000)
         Drive.load(this)
@@ -84,11 +88,14 @@ class HomeActivity : Activity() {
             startActivity(Intent(this, SetupActivity::class.java))
             return
         }
+        // Whether the graphics chip is used can only be chosen when a screen is made.
+        if (Store.lite(this) != builtLite) return recreate()
+        Guard.shown(this, true)
         DriveService.start(this)
         Drive.listen(this)
-        Apps.refresh(this)
-        builtFor = ""
+        // The screen from before is shown at once. It is built again only if something on it changed.
         rebuildIfChanged()
+        Apps.look(this) { if (!isDestroyed) rebuildIfChanged() }
         handler.removeCallbacks(tick)
         handler.post(tick)
         Starter.homeShown(this)
@@ -101,6 +108,7 @@ class HomeActivity : Activity() {
     override fun onStop() {
         handler.removeCallbacks(tick)
         handler.removeCallbacks(speech)
+        Guard.shown(this, false)
         super.onStop()
     }
 
@@ -122,7 +130,7 @@ class HomeActivity : Activity() {
         Look.dim(this, look.night)
         val cfg = resources.configuration
         val sky = Look.sky(this)
-        val key = "$look $sky ${cfg.screenWidthDp}x${cfg.screenHeightDp}"
+        val key = "$look $sky ${cfg.screenWidthDp}x${cfg.screenHeightDp} ${Store.choices(this)} ${Apps.all(this).hashCode()}"
         if (key == builtFor) return
         builtFor = key
         ui = Ui(this, look)
@@ -408,7 +416,7 @@ class HomeActivity : Activity() {
             !Drive.allowed(this) -> "Tap to allow location"
             !Drive.hasGps(this) -> "GPS not available"
             !Drive.isOn(this) -> "Location is switched off"
-            else -> "Waiting for GPS"
+            else -> Drive.waiting()
         })
         chime.refresh()
         road?.drive(v)
