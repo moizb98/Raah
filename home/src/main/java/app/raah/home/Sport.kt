@@ -51,29 +51,32 @@ class RunTimer {
         if (accuracyM > 50 || speedMs < 0 || speedMs > 90) return emptyList()
         if (lastT >= 0 && atMs <= lastT) return emptyList()
         val v = speedMs * 3.6
+        // Some units send the last reading again between two new ones. The same speed twice says nothing new.
+        if (lastT >= 0 && v == lastV && v >= STANDING_KMH) return emptyList()
         val gap = atMs - lastT
         val fresh = lastT >= 0 && gap <= MAX_GAP_MS
         val pv = lastV
         val pt = lastT
         lastV = v
         lastT = atMs
-        if (fresh) gapMs = gapMs?.let { it * 0.8 + gap * 0.2 } ?: gap.toDouble()
+        if (fresh) { if (v >= STANDING_KMH && pv >= STANDING_KMH) gapMs = gapMs?.let { it * 0.8 + gap * 0.2 } ?: gap.toDouble() }
         else if (phase == Phase.RUNNING) phase = Phase.LOST
         else if (phase == Phase.READY) phase = Phase.MOVING
 
         if (v < STANDING_KMH) { phase = Phase.READY; return emptyList() }
-        // No road car gains this much. It is a GPS error.
-        if (fresh && (v - pv) * 1000 / gap > MAX_GAIN) { if (phase == Phase.RUNNING || phase == Phase.READY) phase = Phase.LOST; return emptyList() }
+        // No road car gains this much. It is a GPS error. Readings can come in close pairs, hence the half second.
+        if (fresh && (v - pv) * 1000 / maxOf(gap, 500) > MAX_GAIN) { if (phase == Phase.RUNNING || phase == Phase.READY) phase = Phase.LOST; return emptyList() }
         if (phase == Phase.READY) {
             times.clear()
             phase = Phase.RUNNING
-            stillT = pt; firstV = v; firstT = atMs; peak = v
+            // A standstill just before this may be a repeated old reading, so up to a second is allowed for.
+            stillT = minOf(pt, atMs - 1000); firstV = v; firstT = atMs; peak = v
             startMs = (pt + atMs) / 2.0
             return emptyList()
         }
         if (phase != Phase.RUNNING) return emptyList()
         if (pt == firstT) {
-            // Follow the speed line back to zero. It cannot be before the last reading that stood still.
+            // Follow the speed line back to zero. It is not taken further back than the standstill.
             val gain = (v - firstV) / (atMs - firstT)
             startMs = if (gain > 0) (firstT - firstV / gain).coerceIn(stillT.toDouble(), firstT.toDouble()) else stillT.toDouble()
         }

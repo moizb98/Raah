@@ -126,6 +126,14 @@ class LogicTest {
         }
     }
 
+    @Test fun `old readings sent again in between do not spoil a run`() {
+        // Seen on the Android 9 emulator: each reading comes again 0.9 seconds later, just before the next one.
+        val r = RunTimer()
+        var t = 0L
+        for (v in listOf(0, 0) + (1..15).map { it * 7.2 }) { r.reading(v.toDouble() / 3.6, t, 20.0); r.reading(v.toDouble() / 3.6, t + 910, 20.0); t += 1000 }
+        assertEquals(RunTimer.Phase.DONE, r.phase); assertEquals(8333.0, r.times.getValue(60).toDouble(), 100.0); assertEquals(1000.0, r.gapMs!!, 1.0)
+    }
+
     @Test fun `a run counts only from standing still and with steady GPS`() {
         fun run(vararg kmh: Double, gap: Long = 1000) = RunTimer().apply { kmh.forEachIndexed { i, v -> reading(v / 3.6, i * gap, 5.0) } }
         assertTrue("already rolling", run(20.0, 40.0, 70.0, 110.0).times.isEmpty())
