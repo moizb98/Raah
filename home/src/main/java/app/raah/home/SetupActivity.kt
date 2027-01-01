@@ -100,7 +100,11 @@ class SetupActivity : Activity() {
         setContentView(ui.line().apply {
             setBackgroundColor(ui.look.back)
             setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12))
-            if (!narrow) addView(ScrollView(this@SetupActivity).apply { addView(rail, MATCH_PARENT, WRAP_CONTENT) }, LinearLayout.LayoutParams(ui.dp(270), MATCH_PARENT).apply { rightMargin = ui.dp(24) })
+            if (!narrow) addView(ScrollView(this@SetupActivity).apply {
+                addView(rail, MATCH_PARENT, WRAP_CONTENT)
+                // Keep the chosen page visible in the list.
+                post { scrollTo(0, (rail.getChildAt(page + 1).bottom - height).coerceAtLeast(0)) }
+            }, LinearLayout.LayoutParams(ui.dp(270), MATCH_PARENT).apply { rightMargin = ui.dp(24) })
             addView(main, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
         })
     }
