@@ -31,6 +31,8 @@ object Drive : LocationListener {
     /** The latest reading that has a speed. Some units send each position twice, once without and once with it. */
     private var reading: Location? = null
     var trip = Trip(); private set
+    /** The speeds of this drive, for its graph on the home screen. */
+    var curve = Curve(); private set
     private const val TAG = "RaahGps"
     private var loaded = false
     private var listening = false
@@ -47,7 +49,7 @@ object Drive : LocationListener {
 
     fun load(c: Context) {
         app = c.applicationContext
-        if (!loaded) { trip = Store.trip(c); saved = trip; loaded = true }
+        if (!loaded) { trip = Store.trip(c); curve = Store.curve(c); saved = trip; loaded = true }
     }
 
     /** Puts the finished drive into the history and starts counting again. */
@@ -56,7 +58,8 @@ object Drive : LocationListener {
         if (trip.metres > 0) History.add(c, trip)
         trip = Trip()
         saved = trip
-        Store.saveTrip(c, trip)
+        curve = Curve()
+        Store.saveTrip(c, trip, curve)
         justStarted = byKey
     }
 
@@ -126,7 +129,7 @@ object Drive : LocationListener {
 
     fun save(c: Context) {
         lastSaved = SystemClock.elapsedRealtime()
-        if (loaded && trip != saved) { Store.saveTrip(c, trip); saved = trip }
+        if (loaded && trip != saved) { Store.saveTrip(c, trip, curve); saved = trip }
     }
 
     fun saveSometimes(c: Context) { tell(false); if (SystemClock.elapsedRealtime() - lastSaved > 10_000) save(c) }
@@ -138,6 +141,9 @@ object Drive : LocationListener {
 
     /** Direction is meaningful only while moving. */
     fun heading(): Float? = reading?.takeIf { it.hasBearing() && (speed() ?: 0) >= 5 }?.bearing
+
+    /** The last direction driven, which stays true while the car stands. */
+    var lastHeading: Float? = null; private set
 
     fun moving() = (speed() ?: 0) >= 5
 
@@ -156,10 +162,12 @@ object Drive : LocationListener {
         if (!told) tell(true)
         if (!l.hasSpeed()) return
         reading = l
+        heading()?.let { lastHeading = it }
         watchers.toList().forEach { it(l) }
         if (before != null) {
             val gap = (l.elapsedRealtimeNanos - before.elapsedRealtimeNanos) / 1_000_000
             trip = trip.plus(l.speed.toDouble(), gap, if (l.hasAccuracy()) l.accuracy.toDouble() else 99.0, goodTime(l.time, System.currentTimeMillis()))
+            curve.add(shownSpeed(l.speed.toDouble(), 0)?.toDouble() ?: 0.0, gap / 1000.0)
             if (trip.real) justStarted = false
         }
     }

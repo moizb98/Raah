@@ -116,32 +116,117 @@ class ScreenTest {
     }
 
     /** Needle and wheels where they belong, as there is no clock here to move them. */
-    private fun still(a: Activity) { settle(); all(a.window.decorView).forEach { if (it is DialView) it.settle(); if (it is RoadView) { it.roll(3.0); it.sing(2f) } } }
+    private fun still(a: Activity) { settle(); all(a.window.decorView).forEach { if (it is RoadView) { it.roll(3.0); it.sing(2f) } } }
 
     private fun home() = Robolectric.buildActivity(HomeActivity::class.java).setup().get()
+    private fun bay(a: Activity, p: Part) = all(a.window.decorView).filterIsInstance<Bay>().single { it.part == p }
+    /** Everything that the capsule shows, in words. */
+    private fun said(a: Activity) = Part.values().joinToString(" ") { "${bay(a, it).contentDescription}" }
     private fun texts(a: Activity) = all(a.findViewById(android.R.id.content)).filterIsInstance<TextView>().map { it.text.toString() }
 
     @Test fun `home at night with everything available`() {
         music(); drive()
         val a = home(); still(a); mapShot(a, "home-night"); check(a, "home")
-        val t = texts(a)
-        assertTrue(t.toString(), "55" in t); assertTrue("Anuv Jain" in t); assertTrue("Heading NE. Opens Maps" in t)
-        assertTrue(all(a.window.decorView).any { it.contentDescription == "Pause" })
+        val t = said(a)
+        assertTrue(t, "Speed 55 km/h" in t && "Anuv Jain" in t && "Pause" in t)
+        assertEquals(listOf("Directions", "Map", "BT Music", "Open Headunit", "Radio", "All apps"), texts(a))
+    }
+
+    @Test fun `every widget in every part`() {
+        fileDrives(past(200, 31.4), past(3, 14.2)); Store.put(c, "fuel.kmpl" to "15.8", "fuel.price" to "347", "service.oil.every" to "5000"); Services.since(c, Service.OIL, 3160); Chime.setLimit(c, 80)
+        music(); for (i in 0..900) gps(55 + 30 * kotlin.math.sin(i / 60.0)); at(31.5102, 74.3441, 4f)
+        val rounds = Widget.values().filter { it.round }; val middles = Widget.values().filter { !it.round }
+        for ((i, w) in rounds.withIndex()) {
+            Store.putWidget(c, Part.LEFT, w); Store.putWidget(c, Part.RIGHT, rounds[(i + 1) % rounds.size]); Store.putWidget(c, Part.MIDDLE, middles[i % middles.size])
+            val a = home(); mapShot(a, "glass-${w.key}"); check(a, w.key); assertEquals(w, bay(a, Part.LEFT).widget)
+        }
+    }
+
+    @Test fun `each song has its own artwork`() {
+        val b = Bitmap.createBitmap(1280, 640, Bitmap.Config.ARGB_8888); val k = Canvas(b)
+        listOf("Arz Kiya Hai", "Pasoori", "Tu Hai Kahan", "Kahani Suno", "Jhol", "Afreen Afreen", "Raah", "Bikhra").forEachIndexed { i, n -> val t = System.nanoTime(); k.drawBitmap(songArt(n, i % 2 == 1, 320), i % 4 * 320f, i / 4 * 320f, null); println("draw art ${(System.nanoTime() - t) / 1000} us") }
+        File(out, "art.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        assertTrue(songArt("Jhol", false, 64).sameAs(songArt(" jhol", false, 64))); assertFalse(songArt("Jhol", false, 64).sameAs(songArt("Pasoori", false, 64)))
+    }
+
+    @Test fun `the same widgets with nothing to show`() {
+        val rounds = Widget.values().filter { it.round }; val middles = Widget.values().filter { !it.round }
+        for (i in 0..3) {
+            Store.putWidget(c, Part.LEFT, rounds[i * 2 % 7]); Store.putWidget(c, Part.RIGHT, rounds[(i * 2 + 1) % 7]); Store.putWidget(c, Part.MIDDLE, middles[i])
+            mapShot(home(), "glass-empty-$i")
+        }
+    }
+
+    @Test fun `swiping changes a part and it stays that way`() {
+        music(); val a = home(); val act = Bay::class.java.getDeclaredField("deck").apply { isAccessible = true }.get(bay(a, Part.LEFT)) as Deck
+        act.act.swipe(Part.RIGHT, 1)
+        assertEquals("the speed is on the other side, so it is left out", Widget.MAP, bay(a, Part.RIGHT).widget)
+        act.act.swipe(Part.MIDDLE, -1); settle()
+        assertEquals(Widget.WIDE, bay(a, Part.MIDDLE).widget); assertEquals("under the wide map", View.GONE, bay(a, Part.RIGHT).visibility)
+        mapShot(a, "glass-wide"); check(a, "wide")
+        act.act.swipe(Part.MIDDLE, 1); assertEquals(Widget.SONG, bay(a, Part.MIDDLE).widget); assertEquals(View.VISIBLE, bay(a, Part.RIGHT).visibility)
+        act.act.choose(Part.LEFT); shot(a, "gallery-round"); check(a, "gallery")
+        all(a.window.decorView).first { it.contentDescription == "Sun" }.performClick()
+        assertEquals(Widget.SUN, bay(a, Part.LEFT).widget)
+        act.act.choose(Part.MIDDLE); shot(a, "gallery-middle"); check(a, "gallery middle"); a.onBackPressed(); assertFalse(a.isFinishing)
+        assertTrue(all(a.window.decorView).none { it is Gallery })
+        val b = home(); assertEquals(listOf(Widget.SUN, Widget.SONG, Widget.MAP), Part.values().map { bay(b, it).widget })
+        drive(); act.act.choose(Part.LEFT); assertTrue("no list while moving", all(a.window.decorView).none { it is Gallery })
+    }
+
+    @Test fun `the volume ring follows the finger and never jumps`() {
+        music(); val a = home(); val k = bay(a, Part.RIGHT).piece as MusicGauge
+        val am = c.getSystemService(android.media.AudioManager::class.java); val most = Volume.most(c)
+        Volume.set(c, 3); k.refresh(); k.tap(150f, 0f); assertEquals("a touch on the rim changes nothing", 3, Volume.now(c))
+        fun turn(from: Int, to: Int) { for (d in from until to) k.turn(Gauge.x(120f, d + 1f), Gauge.y(120f, d + 1f), Gauge.x(120f, d.toFloat()), Gauge.y(120f, d.toFloat())) }
+        turn(150, 240); assertEquals("a third of the way round", 3 + most / 3.0, Volume.now(c).toDouble(), 1.0); shot(a, "glass-volume")
+        turn(0, 360); assertEquals(most, Volume.now(c)); assertTrue(said(a), "Volume $most of $most" in said(a))
+        assertTrue(k.holds(120f, 0f)); assertFalse("on the artwork a finger taps or swipes", k.holds(60f, 60f))
+        am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 2, 0); assertTrue("the unit's own buttons are followed", "Volume 2" in said(a))
+        assertTrue(Journal.read(c).any { "Volume knob works" in it })
+    }
+
+    @Test fun `the owner's buttons`() {
+        fun open(at: Int) = Robolectric.buildActivity(KeysActivity::class.java, Intent().putExtra(KeysActivity.AT, at)).setup().get()
+        assertEquals(6, Keys.all(c).size)
+        val a = open(1); shot(a, "keys"); check(a, "keys")
+        tap(a, "YouTube"); tap(a, "Amber"); tap(a, "Move left")
+        assertEquals("YouTube", Keys.label(c, Keys.all(c)[0])); assertEquals(2, Keys.all(c)[0].light); assertEquals("Directions", Keys.label(c, Keys.all(c)[1]))
+        tap(a, "All apps"); // only shows it
+        all(a.window.decorView).first { it.contentDescription == "Button 6: All apps" }.performClick(); shot(a, "keys-apps"); check(a, "keys apps")
+        tap(a, "8 buttons"); check(a, "8 keys"); assertEquals(8, Keys.all(c).size); assertEquals(Keys.APPS, Keys.all(c)[7].id)
+        shot(home(), "glass-8-keys"); tap(a, "4 buttons"); assertEquals(listOf("YouTube", "Directions", "BT Music", "All apps"), Keys.all(c).map { Keys.label(c, it) })
+        val h = home(); shot(h, "glass-4-keys"); check(h, "4 keys")
+        Store.put(c, "keys" to "gone/app|1"); assertTrue("All apps comes back by itself", Keys.all(c).any { it.id == Keys.APPS })
+    }
+
+    @Test @Config(qualifiers = "w640dp-h696dp-land-mdpi") fun `the buttons page in split-screen`() { val a = Robolectric.buildActivity(KeysActivity::class.java).setup().get(); shot(a, "keys-split"); check(a, "keys split") }
+
+    @Test fun `the light grows around the capsule without gaps`() {
+        val v = CockpitView(c, Accent.NEELA.colour(true), List(6) { VIOLET }, true)
+        v.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(696, View.MeasureSpec.EXACTLY)); v.layout(0, 0, 1280, 696)
+        val b = Bitmap.createBitmap(1280, 1400, Bitmap.Config.ARGB_8888); val k = Canvas(b)
+        listOf(20, 38, 50, 62, 75, 90, 110, 120).forEachIndexed { i, s -> v.show(s); k.save(); k.translate(i % 2 * 640f, i / 2 * 350f); k.scale(0.5f, 0.5f); v.draw(k); k.restore() }
+        File(out, "glass-light.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** The capsule is drawn without the graphics chip, so what one change costs is measured here. */
+    @Test fun `what drawing costs`() {
+        music(); drive(); val a = home(); val root = a.findViewById<View>(android.R.id.content); settle()
+        val b = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888); val k = Canvas(b); root.draw(k)
+        fun time(what: String, l: Int, t: Int, r: Int, d: Int) { val from = System.nanoTime(); repeat(50) { k.save(); k.clipRect(l, t, r, d); root.draw(k); k.restore() }; println("draw $what ${(System.nanoTime() - from) / 50_000} us") }
+        time("all", 0, 0, root.width, root.height); time("speed", 82, 88, 442, 448); time("waves", 480, 412, 800, 456); time("art", 918, 168, 1118, 368); time("knob", 838, 88, 1198, 448)
     }
 
     @Test fun `home by day with nothing available says so`() {
         Store.put(c, "night" to "DAY", "accent" to "anar", "car.body" to "suv", "car.paint" to "3", "car.mine" to "0")
         shadowOf(RuntimeEnvironment.getApplication()).denyPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
         val a = home(); shot(a, "home-day"); check(a, "home day")
-        val t = texts(a)
-        assertTrue(t.toString(), "–" in t && "Tap to allow location" in t && "Tap to allow song details" in t)
+        val t = said(a)
+        assertTrue(t, "Speed not known. Tap to allow location" in t && "Tap to allow song details" in t)
     }
 
     @Test fun `the road at day and at dusk, with the Yaris`() {
-        music(); drive()
-        Store.put(c, "night" to "DAY")
-        val a = home(); still(a); mapShot(a, "home-yaris-day"); check(a, "yaris day")
-        // The home screen has no setting for dusk, so the road is drawn by itself.
         for (sky in Sky.values()) {
             val v = RoadView(c, sky, true, "LEB 123", false)
             v.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY)); v.layout(0, 0, 1280, 720)
@@ -195,7 +280,6 @@ class ScreenTest {
         assertEquals(Moods.Known(Mood.ENERGETIC, true), Moods.of(c, "Arz Kiya Hai | Coke Studio Bharat", "Anuv Jain"))
         Moods.save(c, "Arz Kiya Hai | Coke Studio Bharat", "Anuv Jain", Mood.CALM, false)
         assertEquals("a guess never replaces a choice", Mood.ENERGETIC, Moods.of(c, "arz kiya hai | coke studio bharat", "anuv jain")!!.mood)
-        assertEquals("the home screen's cassette follows", Mood.ENERGETIC, all(home().window.decorView).filterIsInstance<CassetteView>().single().mood)
     }
 
     @Test fun `the music screen without a song`() { val a = musicScreen(); shot(a, "music-none"); check(a, "no music"); assertTrue("Song details are not allowed" in texts(a)) }
@@ -344,7 +428,7 @@ class ScreenTest {
         assertEquals(2340.0, Drive.trip.metres, 1.0)
         Drive.onLocationChanged(Location("gps").apply { accuracy = 20f; elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos() })
         assertEquals("a reading without speed does not blank the speed", 140, Drive.speed())
-        assertTrue("2.3 km" in texts(home()))
+        assertTrue("2.3 km" in said(home()))
         Drive.saveSometimes(c)
         assertEquals(Drive.trip, Store.trip(c))
         Drive.newTrip(c)
@@ -384,10 +468,10 @@ class ScreenTest {
         assertFalse(at(72.0)); assertFalse(at(74.0)); assertTrue("74 is shown as 81", at(74.0)); assertFalse(at(90.0))
         gps(74.0)
         val a = home(); shot(a, "home-chime"); check(a, "chime")
-        val key = all(a.window.decorView).filterIsInstance<ChimeKey>().single()
-        key.performClick(); assertTrue(Chime.muted(c)); assertTrue(key.contentDescription.contains("muted"))
+        fun bell() = bay(a, Part.LEFT).piece.tap(0f, 130f)
+        bell(); assertTrue(Chime.muted(c)); assertTrue(said(a), "Chime at 80, muted" in said(a)); shot(a, "home-muted")
         at(50.0); at(90.0); assertFalse("muted", at(90.0))
-        key.performClick(); assertFalse("unmuting above the limit stays quiet", at(90.0))
+        bell(); assertFalse("unmuting above the limit stays quiet", at(90.0))
         at(50.0); at(90.0); assertTrue(at(90.0))
     }
 
@@ -469,7 +553,7 @@ class ScreenTest {
         drive()
         for (p in 0..3) { val a = trips(p); shot(a, "trips-$p"); check(a, "trips $p") }
         assertTrue("fuel cannot be typed while moving", all(trips(2).findViewById(android.R.id.content)).none { it is EditText })
-        assertTrue("the service is on the home card", "Oil in 320 km" in texts(home()))
+        assertTrue("the service is on the home card", "Oil in 320 km" in said(home()))
         val s = trips(3); tap(s, "Service"); all(s.findViewById(android.R.id.content)).first { it is ViewGroup && it.isClickable }.performClick()
         shot(s, "trips-service"); check(s, "service")
         tap(s, "It was done today"); assertEquals("one tap is not enough", 4680, Services.due(c, Service.OIL).sinceKm)
@@ -491,10 +575,10 @@ class ScreenTest {
         for (i in 0..2) { SystemClock.sleep(1000); Drive.onLocationChanged(Location("gps").apply { speed = 10f; accuracy = 7f; time = 1_798_802_000_000 + i * 1000; elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos() }) }
         val last = History.last(c)!!
         assertEquals(400.0, last.trip.metres, 1.0); assertEquals(1_798_800_020_000, last.trip.end); assertEquals(20.0, Drive.trip.metres, 1.0)
-        assertTrue("Last drive" in texts(home())); shot(trips(0), "trips-after-start")
+        assertTrue("Last drive" in said(home())); shot(trips(0), "trips-after-start")
         History.reload(); assertEquals("it is on the disk", 400.0, History.last(c)!!.trip.metres, 1.0)
         for (i in 0..20) { SystemClock.sleep(1000); Drive.onLocationChanged(Location("gps").apply { speed = 20f; accuracy = 7f; elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos() }) }
-        assertTrue("This drive" in texts(home()))
+        assertTrue("This drive" in said(home()))
         assertEquals(840.0, History.metres(c), 2.0)
     }
 

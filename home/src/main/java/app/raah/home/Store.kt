@@ -42,7 +42,10 @@ object Store {
     fun lite(c: Context) = on(c, "lite", true)
     /** Everything the owner can choose that shows on the home screen. Values that Raah itself keeps are left out. */
     fun choices(c: Context): Int = prefs(c).all.filterKeys { k -> OWN.none { k.startsWith(it) } }.hashCode() * 31 + photoFile(c).lastModified().hashCode()
-    private val OWN = listOf("mark", "trip.", "guard.", "boot.", "voice.", "sound", "welcome", "sport", "best", "brightness", "chime", "fuel.", "service", "setup.", "autostart", "speed.match")
+    private val OWN = listOf("mark", "trip.", "guard.", "boot.", "voice.", "sound", "welcome", "sport", "best", "brightness", "chime", "fuel.", "service", "setup.", "autostart", "speed.match", "cockpit.")
+    /** What a part of the home screen's capsule shows. */
+    fun widget(c: Context, part: Part) = Widget.values().find { it.key == get(c, "cockpit.${part.key}") && it.round == part.round } ?: part.first
+    fun putWidget(c: Context, part: Part, w: Widget) = put(c, "cockpit.${part.key}" to w.key)
     /** The owner's own Yaris on the road. A drawing or a photo can take its place. */
     fun yaris(c: Context) = on(c, "car.mine", true) && photo(c) == null
     fun welcome(c: Context) = on(c, "welcome", true)
@@ -62,8 +65,9 @@ object Store {
         decimal(c, "trip.m"), decimal(c, "trip.s"), decimal(c, "trip.slow"),
         get(c, "trip.start")?.toLongOrNull() ?: 0, get(c, "trip.end")?.toLongOrNull() ?: 0,
     )
-    fun saveTrip(c: Context, t: Trip) = put(
-        c, "trip.m" to t.metres.toString(), "trip.s" to t.seconds.toString(), "trip.slow" to t.slow.toString(),
+    fun curve(c: Context) = Curve.decode(get(c, "trip.curve"))
+    fun saveTrip(c: Context, t: Trip, curve: Curve) = put(
+        c, "trip.curve" to curve.encode(), "trip.m" to t.metres.toString(), "trip.s" to t.seconds.toString(), "trip.slow" to t.slow.toString(),
         "trip.start" to t.start.toString(), "trip.end" to t.end.toString(),
     )
     fun mark(c: Context) = Mark.decode(get(c, "mark"))

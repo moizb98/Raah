@@ -80,6 +80,10 @@
             android:launchMode="singleInstance"
             android:taskAffinity="app.raah.home.welcome" />
         <activity
+            android:name=".KeysActivity"
+            android:configChanges="uiMode|orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation"
+            android:exported="false" />
+        <activity
             android:name=".AppsActivity"
             android:configChanges="uiMode|orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation"
             android:exported="false" />

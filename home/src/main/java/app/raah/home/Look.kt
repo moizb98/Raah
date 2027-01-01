@@ -24,13 +24,13 @@ enum class Accent(val key: String, val label: String, private val night: Int, pr
     ZAFRAN("zafran", "Amber", 0xFFF7B23B.toInt(), 0xFF8F5A00.toInt()),
     ANAR("anar", "Coral", 0xFFFF7A7F.toInt(), 0xFFB3243A.toInt()),
     NEEM("neem", "Green", 0xFF9AD45F.toInt(), 0xFF3F7112.toInt()),
-    NEELA("neela", "Blue", 0xFF7FB2FF.toInt(), 0xFF1F57B8.toInt()),
+    NEELA("neela", "Blue", 0xFF4FA8FF.toInt(), 0xFF1F57B8.toInt()),
     CHANDI("chandi", "Silver", 0xFFD5DEE6.toInt(), 0xFF44525E.toInt());
 
     fun colour(night: Boolean) = if (night) this.night else this.day
 
     companion object {
-        fun byKey(k: String?) = values().find { it.key == k } ?: FEROZA
+        fun byKey(k: String?) = values().find { it.key == k } ?: NEELA
     }
 }
 
@@ -93,8 +93,8 @@ data class Look(val night: Boolean, val accent: Int) {
 }
 
 /**
- * Raah's own letters. Barlow was drawn after road signs and number plates, and Amiri Quran is made for Quranic text.
- * Both are free to include (SIL Open Font License, see assets/fonts-licence.txt).
+ * Raah's own letters. Saira is the face of the home screen. Barlow was drawn after road signs and number plates, and Amiri Quran is made for Quranic text.
+ * All are free to include (SIL Open Font License, see assets/fonts-licence.txt).
  */
 object Type {
     var sign: Typeface = Typeface.DEFAULT; private set
@@ -104,7 +104,15 @@ object Type {
     var body: Typeface = Typeface.DEFAULT; private set
     var medium: Typeface = Typeface.DEFAULT_BOLD; private set
 
+    /** The letters on the home screen's glass. */
+    var glass: Typeface = Typeface.DEFAULT; private set
+    var glassLight: Typeface = Typeface.DEFAULT; private set
+    var glassBold: Typeface = Typeface.DEFAULT_BOLD; private set
+
     fun load(c: Context) = try {
+        glass = c.resources.getFont(R.font.saira_medium)
+        glassLight = c.resources.getFont(R.font.saira_light)
+        glassBold = c.resources.getFont(R.font.saira_semibold)
         sign = c.resources.getFont(R.font.barlow_condensed_medium)
         signBold = c.resources.getFont(R.font.barlow_condensed_semibold)
         thin = c.resources.getFont(R.font.barlow_condensed_light)

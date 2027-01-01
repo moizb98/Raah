@@ -49,7 +49,7 @@ class LogicTest {
     @Test fun `texts`() {
         assertEquals("12.3", distanceText(12_345.0)); assertEquals("124", distanceText(123_700.0)); assertEquals("100", distanceText(99_960.0))
         assertEquals("1 h 05", durationText(3900.0)); assertEquals("59 min", durationText(3599.0)); assertEquals("4:38", clockText(278_000))
-        assertEquals("N", compass(355f)); assertEquals("SW", compass(225f)); assertEquals("Good evening", greeting(2))
+        assertEquals("N", compass(355f)); assertEquals("SW", compass(225f)); assertEquals("South-west", compassWord(225f))
         assertEquals("Moiz", cleanName("  Moiz  ")); assertEquals("LEB 12-345", cleanPlate("leb  12-345!"))
     }
 

@@ -41,6 +41,29 @@ fun pickSession(all: List<SessionInfo>): Int {
     return -1
 }
 
+/** The unit's media volume. Whether it also governs Bluetooth music differs from unit to unit, so a change is checked. */
+object Volume {
+    private var told = ""
+    /** False once the unit has ignored or refused a change. */
+    var works = true; private set
+    private fun am(c: Context) = c.getSystemService(AudioManager::class.java)
+    fun most(c: Context) = am(c).getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+    fun now(c: Context) = am(c).getStreamVolume(AudioManager.STREAM_MUSIC)
+    fun available(c: Context) = works && !am(c).isVolumeFixed
+
+    fun set(c: Context, level: Int) {
+        val before = now(c)
+        val want = level.coerceIn(0, most(c))
+        if (want == before) return
+        try { am(c).setStreamVolume(AudioManager.STREAM_MUSIC, want, 0) } catch (_: Exception) { }
+        val after = now(c)
+        works = after != before
+        tell(c, if (works) "Volume knob works: media volume of ${most(c)} steps" else "Volume knob: the unit did not change its volume")
+    }
+
+    private fun tell(c: Context, s: String) { if (told != s) { told = s; Journal.add(c, s) } }
+}
+
 object Music {
     private val handler = Handler(Looper.getMainLooper())
 

@@ -112,7 +112,7 @@ object Moving {
 }
 
 /** Runs [step] with the seconds since the last picture for as long as it returns true and the view can be seen. */
-class Motion(private val view: View, private val lite: Boolean, private val step: (Float) -> Boolean) : Choreographer.FrameCallback, View.OnAttachStateChangeListener {
+class Motion(private val view: View, private val lite: Boolean, private val redraw: () -> Unit = view::invalidate, private val step: (Float) -> Boolean) : Choreographer.FrameCallback, View.OnAttachStateChangeListener {
     private var running = false
     private var last = 0L
 
@@ -135,7 +135,7 @@ class Motion(private val view: View, private val lite: Boolean, private val step
             val t = SystemClock.uptimeMillis()
             val more = step(((t - last) / 1000f).coerceIn(0f, 0.1f))
             last = t
-            view.invalidate()
+            redraw()
             if (!more) { running = false; return }
         }
         Choreographer.getInstance().postFrameCallback(this)

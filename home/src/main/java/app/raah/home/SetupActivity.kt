@@ -153,7 +153,7 @@ class SetupActivity : Activity() {
     }
 
     private fun namePage(c: LinearLayout) = with(c) {
-        head("What should Raah call you?", "It appears in the greeting and the welcome.")
+        head("What should Raah call you?", "It appears in the welcome.")
         typed("Your name", Store.name(this@SetupActivity), 20, false) { s -> cleanName(s).let { if (it.isNotEmpty()) Store.put(this@SetupActivity, "name" to it) } }
     }
 
@@ -163,6 +163,7 @@ class SetupActivity : Activity() {
         val preview = CarView(a, ui.look)
         addView(FrameLayout(a), LinearLayout.LayoutParams(MATCH_PARENT, ui.dp(270)))
         val stage = getChildAt(0) as FrameLayout
+        addView(ui.text("Your car appears in the welcome.", 18f, ui.look.soft).apply { setPadding(0, ui.dp(8), 0, 0) })
         fun showCar() { stage.removeAllViews(); preview.reload(); stage.addView(if (yaris) RoadView(a, Look.sky(a), true, Store.plate(a), true).apply { milestone = false } else preview, MATCH_PARENT, MATCH_PARENT) }
         showCar()
         val mine = Store.photo(a) != null
@@ -209,7 +210,7 @@ class SetupActivity : Activity() {
         switch("Follow headlights", "night.headlights", true)
         head("Dim at night", "Darkens Raah's own screens after sunset or with the headlights, if the unit has not dimmed already.")
         switch("Dim at night", "night.dim", true)
-        head("Lite mode", "The scenery stands still, which is the lightest for the unit. Switch it off for a moving road and waves with the music. If Raah closes by itself, it switches Lite mode on again.")
+        head("Lite mode", "Movement in small steps, which is the lightest for the unit. Switch it off for smoother needles and waves. If Raah closes by itself, it switches Lite mode on again.")
         switch("Lite mode", "lite", true)
     }
 
@@ -268,15 +269,8 @@ class SetupActivity : Activity() {
         role("Bluetooth music app", "Opens when you tap the song.", Apps.MUSIC)
         role("Directions", "The navigation app that opens when you tap Directions.", Apps.NAVIGATION)
         role("Android Auto app", "Has its own button, and can open by itself after the welcome.", Apps.HEADUNIT)
-        head("Buttons at the bottom", "Choose up to ${Apps.SHORTCUTS}.")
-        val chosen = Apps.shortcuts(a)
-        addView(ui.grid(all.map { x ->
-            ui.button(x.label, x in chosen) {
-                val next = if (x in chosen) chosen - x else chosen + x
-                if (next.size > Apps.SHORTCUTS) toast("Remove one first. There is room for ${Apps.SHORTCUTS}.")
-                else { Store.put(a, "shortcuts" to next.joinToString("\n") { it.id }); keepScroll() }
-            }
-        }, 4))
+        head("Buttons on the home screen", "${Keys.count(a)} now. On the home screen you can also hold a button to change it.")
+        addView(ui.button("Choose the buttons") { KeysActivity.open(a) }, LinearLayout.LayoutParams(ui.dp(420), WRAP_CONTENT))
     }
 
     private fun permissionsPage(c: LinearLayout) = with(c) {

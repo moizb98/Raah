@@ -13,6 +13,44 @@ private const val CLOCK_SET = 1_735_689_600_000L
 /** GPS time if it is believable, because the unit's own clock may start wrong without internet. 0 means unknown. */
 fun goodTime(gps: Long, unit: Long): Long = if (gps > CLOCK_SET) gps else if (unit > CLOCK_SET) unit else 0
 
+// ---------------------------------------------------------------- the speed of the whole drive
+
+/**
+ * The speed along a drive, in a list that never grows past [MOST] points: when it is full, each two become one and
+ * every point then stands for twice the time. Speeds only, never positions.
+ */
+class Curve(var step: Double = 5.0, start: List<Int> = emptyList(), top: Int = 0) {
+    private val list = ArrayList(start)
+    private var sum = 0.0
+    private var time = 0.0
+    var top = top; private set
+    val points: List<Int> get() = list
+
+    fun add(kmh: Double, seconds: Double) {
+        if (seconds <= 0) return
+        // A long silence, such as a tunnel, is not drawn as if the last speed had gone on.
+        val s = seconds.coerceAtMost(3.0)
+        sum += kmh * s; time += s
+        top = maxOf(top, kmh.roundToInt())
+        if (time < step) return
+        list.add((sum / time).roundToInt()); sum = 0.0; time = 0.0
+        if (list.size < MOST) return
+        val half = list.chunked(2) { it.average().roundToInt() }
+        list.clear(); list.addAll(half); step *= 2
+    }
+
+    fun encode() = "$step;$top;${list.joinToString(",")}"
+
+    companion object {
+        const val MOST = 120
+        fun decode(s: String?): Curve {
+            val p = s?.split(";") ?: return Curve()
+            if (p.size != 3) return Curve()
+            return Curve(p[0].toDoubleOrNull()?.takeIf { it >= 5 } ?: return Curve(), p[2].split(",").mapNotNull { it.toIntOrNull() }.take(MOST), p[1].toIntOrNull() ?: 0)
+        }
+    }
+}
+
 // ---------------------------------------------------------------- history
 
 /** A finished drive. [rate] is the fuel cost per km on that day, or null, so that a new petrol price never changes old drives. */

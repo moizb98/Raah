@@ -68,6 +68,31 @@ object Maps {
         return tiles[key] ?: Tile(f.shapes(level, x, y)).also { tiles.put(key, it) }
     }
 
+    private var near: Pair<Long, List<Shape>>? = null
+
+    /** The name or number of the road at [s], or null. Only on the map thread. */
+    fun roadAt(f: MapFile, s: Spot): String? {
+        val size = (WORLD shr f.tileZoom(2)).toDouble()
+        val x = floor(s.x / size).toInt(); val y = floor(s.y / size).toInt()
+        val key = (x.toLong() shl 32) or y.toLong()
+        val shapes = (near?.takeIf { it.first == key } ?: (key to f.shapes(2, x, y).filter { it.kind <= Kind.STREET && !it.link && (it.name ?: it.ref) != null }).also { near = it }).second
+        val metre = 4096 / size * (100 / s.metresTo(Spot(s.x + 100, s.y)))
+        val px = (s.x / size - x) * 4096; val py = (s.y / size - y) * 4096
+        // Within 25 metres. Of two roads side by side, the larger one is the likelier.
+        var best = 25.0
+        var name: String? = null
+        for (r in shapes) {
+            val a = r.rings[0]
+            for (i in 2 until a.size step 2) {
+                val dx = (a[i] - a[i - 2]).toDouble(); val dy = (a[i + 1] - a[i - 1]).toDouble()
+                val t = (((px - a[i - 2]) * dx + (py - a[i - 1]) * dy) / (dx * dx + dy * dy).coerceAtLeast(1e-6)).coerceIn(0.0, 1.0)
+                val d = hypot(a[i - 2] + t * dx - px, a[i - 1] + t * dy - py) / metre + r.kind
+                if (d < best) { best = d; name = r.name ?: r.ref }
+            }
+        }
+        return name
+    }
+
     fun forget() = tiles.evictAll()
 }
 
@@ -128,19 +153,21 @@ internal class Tile(shapes: List<Shape>) {
 }
 
 /** Our own map colours, a dark set and a light set. */
-class MapColours(night: Boolean) {
-    val land = if (night) Color.rgb(17, 25, 32) else Color.rgb(233, 234, 228)
-    val water = if (night) Color.rgb(22, 52, 74) else Color.rgb(160, 199, 219)
-    val park = if (night) Color.rgb(22, 43, 38) else Color.rgb(203, 221, 190)
-    val rail = if (night) Color.rgb(66, 74, 84) else Color.rgb(160, 160, 160)
-    val street = if (night) Color.rgb(44, 57, 68) else Color.rgb(255, 255, 255)
-    val minor = if (night) Color.rgb(56, 71, 84) else Color.rgb(255, 255, 255)
-    val middle = if (night) Color.rgb(83, 102, 118) else Color.rgb(255, 255, 255)
-    val main = if (night) Color.rgb(132, 151, 166) else Color.rgb(250, 221, 150)
-    val motorway = if (night) Color.rgb(224, 178, 104) else Color.rgb(226, 148, 66)
-    val edge = if (night) Color.rgb(9, 15, 20) else Color.rgb(178, 180, 172)
-    val text = if (night) Color.rgb(232, 238, 242) else Color.rgb(28, 36, 42)
-    val soft = if (night) Color.rgb(163, 180, 190) else Color.rgb(74, 86, 94)
+class MapColours(night: Boolean, private val glass: Boolean = false) {
+    /** On the home screen's glass the same dark map is deeper and bluer. */
+    private fun dark(r: Int, g: Int, b: Int): Int = if (!glass) Color.rgb(r, g, b) else Color.rgb((r * 1.05 - 8).toInt().coerceIn(0, 255), (g * 1.15 - 5).toInt().coerceIn(0, 255), (b * 1.55 - 5).toInt().coerceIn(0, 255))
+    val land = if (night) dark(17, 25, 32) else Color.rgb(233, 234, 228)
+    val water = if (night) dark(22, 52, 74) else Color.rgb(160, 199, 219)
+    val park = if (night) dark(22, 43, 38) else Color.rgb(203, 221, 190)
+    val rail = if (night) dark(66, 74, 84) else Color.rgb(160, 160, 160)
+    val street = if (night) dark(44, 57, 68) else Color.rgb(255, 255, 255)
+    val minor = if (night) dark(56, 71, 84) else Color.rgb(255, 255, 255)
+    val middle = if (night) dark(83, 102, 118) else Color.rgb(255, 255, 255)
+    val main = if (night) dark(132, 151, 166) else Color.rgb(250, 221, 150)
+    val motorway = if (night) dark(224, 178, 104) else Color.rgb(226, 148, 66)
+    val edge = if (night) dark(9, 15, 20) else Color.rgb(178, 180, 172)
+    val text = if (night) dark(232, 238, 242) else Color.rgb(28, 36, 42)
+    val soft = if (night) dark(163, 180, 190) else Color.rgb(74, 86, 94)
     val sign = Color.rgb(0, 92, 66)
     val fuel = Color.rgb(214, 120, 30)
     val hospital = Color.rgb(200, 52, 60)
@@ -153,8 +180,8 @@ data class Camera(val at: Spot, val zoom: Double, val turn: Float) {
 }
 
 /** Draws a camera's view into a bitmap. Runs on the map thread only. */
-internal class Painter(private val file: MapFile, private val look: Look, private val density: Float, private val backdrop: Boolean) {
-    private val col = MapColours(look.night)
+internal class Painter(private val file: MapFile, private val look: Look, private val density: Float, private val backdrop: Boolean, glass: Boolean) {
+    private val col = MapColours(look.night, glass)
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private val words = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply { textAlign = Paint.Align.CENTER }
@@ -364,10 +391,10 @@ internal class Painter(private val file: MapFile, private val look: Look, privat
  * picture, which is cheap. A new one is painted when the car nears the edge of it, turns, or the zoom changes.
  */
 @SuppressLint("ClickableViewAccessibility", "ViewConstructor")
-open class RoadMapView(c: Context, protected val look: Look, private val touchable: Boolean, private val backdrop: Boolean = true) : View(c) {
+open class RoadMapView(c: Context, protected val look: Look, private val touchable: Boolean, private val backdrop: Boolean = true, private val glass: Boolean = false) : View(c) {
     protected val density = resources.displayMetrics.density
     private val file = Maps.file(c)
-    private val painter = file?.let { Painter(it, look, density, backdrop) }
+    private val painter = file?.let { Painter(it, look, density, backdrop, glass) }
     private val main = Handler(Looper.getMainLooper())
     private class Picture(val bitmap: Bitmap, var camera: Camera)
     private var front: Picture? = null
@@ -561,12 +588,17 @@ open class RoadMapView(c: Context, protected val look: Look, private val touchab
         }
     }
 
+    private val land = MapColours(look.night, glass).land
+    /** The home screen's map has a shape of its own and replaces these three. */
+    protected open fun ground(c: Canvas, colour: Int) = c.drawColor(colour)
+    protected open fun paste(c: Canvas, b: Bitmap, at: Matrix) = c.drawBitmap(b, at, blit)
+
     override fun onDraw(c: Canvas) {
         val sliding = smooth && glide()
         paintIfNeeded()
         val p = front
         if (p == null) {
-            if (backdrop) c.drawColor(MapColours(look.night).land)
+            if (backdrop) ground(c, land)
         } else {
             val now = camera.scale(density)
             val a = Math.toRadians(camera.turn.toDouble())
@@ -577,8 +609,8 @@ open class RoadMapView(c: Context, protected val look: Look, private val touchab
             m.postScale(s, s)
             m.postRotate(camera.turn - p.camera.turn)
             m.postTranslate((width / 2 + dx * cos(a) - dy * sin(a)).toFloat(), (height / 2 + dx * sin(a) + dy * cos(a)).toFloat())
-            if (backdrop) c.drawColor(MapColours(look.night).land)
-            c.drawBitmap(p.bitmap, m, blit)
+            if (backdrop) ground(c, land)
+            paste(c, p.bitmap, m)
         }
         pin?.let { screen(it).let { (x, y) -> drawPin(c, x, y) } }
         car?.let { screen(it).let { (x, y) -> drawCar(c, x, y) } }
@@ -586,7 +618,7 @@ open class RoadMapView(c: Context, protected val look: Look, private val touchab
         if (sliding) postInvalidateDelayed(40)
     }
 
-    private fun drawCar(c: Canvas, x: Float, y: Float) {
+    protected open fun drawCar(c: Canvas, x: Float, y: Float) {
         val old = seen?.let { (SystemClock.elapsedRealtimeNanos() - it.elapsedRealtimeNanos) > 10_000_000_000L } ?: true
         val r = 15 * density
         c.save()
@@ -599,7 +631,7 @@ open class RoadMapView(c: Context, protected val look: Look, private val touchab
         c.drawPath(arrow, paint)
         paint.style = Paint.Style.FILL
         // Grey when GPS has gone quiet, so that an old position does not look like a live one.
-        paint.color = if (old) look.soft else look.accent
+        paint.color = if (old) look.soft else if (glass) Color.WHITE else look.accent
         c.drawPath(arrow, paint)
         c.restore()
     }

@@ -42,6 +42,26 @@ fun sunTimes(now: Long, latitude: Double, longitude: Double): SunTimes? {
     return SunTimes(ms(transit - half), ms(transit + half))
 }
 
+/** The stretch of light or darkness around a moment: from sunrise to sunset, or from sunset to the next sunrise. */
+data class SunSpan(val day: Boolean, val from: Long, val to: Long) {
+    fun share(now: Long) = ((now - from) / (to - from).toDouble()).coerceIn(0.0, 1.0).toFloat()
+}
+
+fun sunSpan(now: Long, lat: Double, lon: Double): SunSpan? {
+    val sun = sunTimes(now, lat, lon) ?: return null
+    return when {
+        now < sun.rise -> sunTimes(now - 86_400_000, lat, lon)?.let { SunSpan(false, it.set, sun.rise) }
+        now < sun.set -> SunSpan(true, sun.rise, sun.set)
+        else -> sunTimes(now + 86_400_000, lat, lon)?.let { SunSpan(false, sun.set, it.rise) }
+    }
+}
+
+/** For example "1 h 12 min", or "1 h 12" when [short]. */
+fun leftText(ms: Long, short: Boolean = false): String {
+    val m = ((ms + 59_999) / 60_000).coerceAtLeast(0)
+    return if (m < 60) "$m min" else "${m / 60} h ${m % 60}" + if (short) "" else " min"
+}
+
 enum class NightMode { AUTO, DAY, NIGHT }
 
 /**
@@ -105,11 +125,7 @@ fun clockText(ms: Long): String {
 
 fun compass(deg: Float): String = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")[((deg / 45).roundToInt()).mod(8)]
 
-fun greeting(hour: Int): String = when (hour) {
-    in 4..11 -> "Good morning"
-    in 12..16 -> "Good afternoon"
-    else -> "Good evening"
-}
+fun compassWord(deg: Float): String = listOf("North", "North-east", "East", "South-east", "South", "South-west", "West", "North-west")[((deg / 45).roundToInt()).mod(8)]
 
 // ---------------------------------------------------------------- start-up
 

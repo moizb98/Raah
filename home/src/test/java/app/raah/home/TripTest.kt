@@ -81,4 +81,23 @@ class TripTest {
         assertNull(urgent(listOf(off, far))); assertEquals(soon, urgent(listOf(off, far, soon))); assertEquals(late, urgent(listOf(soon, late)))
         assertEquals("Air filter in 320 km", soon.brief()); assertEquals("AC filter due", late.brief())
     }
+
+    @Test fun `the curve of a drive never grows past its size and survives a power cut`() {
+        val c = Curve()
+        for (i in 1..7200) c.add(if (i <= 3600) 40.0 else 80.0, 1.0)
+        assertTrue("${c.points.size}", c.points.size in 60..Curve.MOST)
+        assertEquals(80, c.top); assertEquals(40, c.points.first()); assertEquals(80, c.points.last())
+        assertEquals("half of the time at each speed", c.points.size / 2.0, c.points.count { it < 60 }.toDouble(), 2.0)
+        val d = Curve.decode(c.encode()); assertEquals(c.points, d.points); assertEquals(c.step, d.step, 0.0); assertEquals(80, d.top)
+        for (bad in listOf(null, "", "x;y;z", "0;5;1,2", ";;")) assertTrue(Curve.decode(bad).points.isEmpty())
+    }
+
+    @Test fun `day and night follow each other without a gap`() {
+        // 1 January 2027, 15:58 in Lahore.
+        val now = 1_798_801_080_000L
+        val day = sunSpan(now, 31.52, 74.36)!!
+        assertTrue(day.day); assertEquals("1 h 12 min", leftText(day.to - now)); assertEquals("1 h 12", leftText(day.to - now, true))
+        for (h in 0..47) { val t = now + h * 3_600_000L; val s = sunSpan(t, 31.52, 74.36)!!; assertTrue("$h", t in s.from..s.to); assertTrue("$h", (s.to - s.from) / 3_600_000 in 9..14) }
+        assertEquals("5 min", leftText(5 * 60_000)); assertEquals("1 min", leftText(1))
+    }
 }
