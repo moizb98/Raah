@@ -36,6 +36,9 @@ object Drive : LocationListener {
     private var listening = false
     private var lastSaved = 0L
     private var saved = Trip()
+    private var app: Context? = null
+    /** True from the key being turned until the new drive is under way: the home screen then shows the last drive. */
+    var justStarted = false; private set
 
     fun allowed(c: Context) = c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
     private fun lm(c: Context) = c.getSystemService(LocationManager::class.java)
@@ -43,10 +46,19 @@ object Drive : LocationListener {
     fun isOn(c: Context) = hasGps(c) && lm(c).isProviderEnabled(LocationManager.GPS_PROVIDER)
 
     fun load(c: Context) {
+        app = c.applicationContext
         if (!loaded) { trip = Store.trip(c); saved = trip; loaded = true }
     }
 
-    fun newTrip(c: Context) { loaded = true; trip = Trip(); saved = trip; Store.saveTrip(c, trip) }
+    /** Puts the finished drive into the history and starts counting again. */
+    fun newTrip(c: Context, byKey: Boolean = false) {
+        load(c)
+        if (trip.metres > 0) History.add(c, trip)
+        trip = Trip()
+        saved = trip
+        Store.saveTrip(c, trip)
+        justStarted = byKey
+    }
 
     @SuppressLint("MissingPermission")
     fun listen(c: Context) {
@@ -93,6 +105,8 @@ object Drive : LocationListener {
     private fun trace(text: () -> String) { if (Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, text()) }
 
     override fun onLocationChanged(l: Location) {
+        // A long silence may have been a stop. Settle that first, so that these readings join the right drive.
+        reading?.let { if (l.elapsedRealtimeNanos - it.elapsedRealtimeNanos > 60_000_000_000) app?.let(Starter::alive) }
         val before = reading
         trace { "gap ${before?.let { (l.elapsedRealtimeNanos - it.elapsedRealtimeNanos) / 1_000_000 }} ms, age ${age(l)} ms, speed ${if (l.hasSpeed()) l.speed else null}, accuracy ${l.accuracy}" }
         location = l
@@ -100,7 +114,9 @@ object Drive : LocationListener {
         reading = l
         watchers.toList().forEach { it(l) }
         if (before != null) {
-            trip = trip.plus(l.speed.toDouble(), (l.elapsedRealtimeNanos - before.elapsedRealtimeNanos) / 1_000_000, if (l.hasAccuracy()) l.accuracy.toDouble() else 99.0)
+            val gap = (l.elapsedRealtimeNanos - before.elapsedRealtimeNanos) / 1_000_000
+            trip = trip.plus(l.speed.toDouble(), gap, if (l.hasAccuracy()) l.accuracy.toDouble() else 99.0, goodTime(l.time, System.currentTimeMillis()))
+            if (trip.real) justStarted = false
         }
     }
 

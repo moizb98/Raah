@@ -61,14 +61,27 @@ fun isNight(mode: NightMode, now: Long, lat: Double, lon: Double, headlights: Bo
 /** A car that stands still still reports tiny speeds, so anything under this counts as standing. */
 const val STANDING_KMH = 3.0
 
-data class Trip(val metres: Double = 0.0, val seconds: Double = 0.0) {
+/** Under this speed the car counts as stuck. GPS cannot tell a traffic jam from waiting with the engine on. */
+const val CRAWLING_KMH = 10.0
+
+/** One drive. [start] and [end] are milliseconds since 1970, or 0 when the unit did not know the time. */
+data class Trip(val metres: Double = 0.0, val seconds: Double = 0.0, val slow: Double = 0.0, val start: Long = 0, val end: Long = 0) {
     /** Adds one GPS reading. Gaps (tunnel, sleep) and poor readings add nothing rather than a guess. */
-    fun plus(speedMs: Double, gapMs: Long, accuracyM: Double): Trip {
+    fun plus(speedMs: Double, gapMs: Long, accuracyM: Double, at: Long = 0): Trip {
         if (gapMs !in 1..5000 || accuracyM > 50 || speedMs < 0 || speedMs > 90) return this
         val s = gapMs / 1000.0
-        val moving = speedMs * 3.6 >= STANDING_KMH
-        return Trip(metres + if (moving) speedMs * s else 0.0, seconds + s)
+        val kmh = speedMs * 3.6
+        return Trip(
+            metres + if (kmh >= STANDING_KMH) speedMs * s else 0.0, seconds + s, slow + if (kmh < CRAWLING_KMH) s else 0.0,
+            if (seconds == 0.0) at else start, if (at > 0) at else end,
+        )
     }
+
+    /** Average over the whole drive, stops included. Null for the first minute, when it would mean nothing. */
+    val averageKmh: Int? get() = if (seconds < 60) null else (metres / seconds * 3.6).roundToInt()
+
+    /** Moving the car around the driveway is not a drive worth showing. */
+    val real get() = metres >= 200
 }
 
 /** What to show for speed. Null means the unit gives no fresh speed, which is shown as "no signal", never as 0. */
@@ -142,8 +155,8 @@ fun minutesOff(last: Mark?, boot: String, wall: Long, elapsed: Long): Long? = wh
 /** GPS speed is the true speed. Many speedometers show more, so the owner can add a percentage to match theirs. */
 fun matched(kmh: Int, percent: Int): Int = (kmh * (100 + percent) / 100.0).roundToInt()
 
-/** A new trip begins after two hours off, so a fuel stop does not split a drive. An unknown time keeps the trip. */
-fun newTripDue(off: Long?): Boolean = off != null && off >= 120
+/** A new trip begins after more than half an hour off, so a fuel stop does not split a drive. An unknown time keeps the trip. */
+fun newTripDue(off: Long?): Boolean = off != null && off > 30
 
 // ---------------------------------------------------------------- sound
 

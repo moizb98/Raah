@@ -16,6 +16,9 @@
 | ☐ | The same after 10 minutes, and after a night | The same. Note whether the trip started again after the night |
 | ☐ | Your own photo and your own sound from a USB stick | The stick is listed. If not, copy the files to internal storage first |
 | ☐ | A normal drive, **without touching Raah** | Speed and trip look right. Compare the distance with the car's own trip meter |
+| ☐ | Drive, park for more than 30 minutes, start again | The trip card says "Last drive" with the right distance. Tap it for the summary |
+| ☐ | Tap the trip card > Fuel, while parked | Your petrol price and km per litre can be typed, and the next drive shows a cost |
+| ☐ | Fuel > Export as CSV | The unit's file manager shows Download > Raah > raah-fuel.csv |
 
 **If something goes wrong:** Raah settings > Home screen > **Put the original home screen back**. Your original home is also always at the top of All apps. If Raah crashes, it steps aside by itself. As a last resort, uninstall Raah in Android settings > Apps.
 

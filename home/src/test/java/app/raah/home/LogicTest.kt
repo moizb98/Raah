@@ -56,7 +56,7 @@ class LogicTest {
     @Test fun `start-up decisions`() {
         assertNull(offMinutes(0, 5)); assertNull("clock went back", offMinutes(10_000_000, 5)); assertEquals(10L, offMinutes(1, 600_001))
         assertTrue(welcomeDue(true, 60, null)); assertFalse(welcomeDue(true, 60, 59)); assertTrue(welcomeDue(true, 0, 0)); assertFalse(welcomeDue(false, 0, 99))
-        assertTrue(newTripDue(120)); assertFalse(newTripDue(30)); assertFalse(newTripDue(null))
+        assertTrue(newTripDue(120)); assertFalse("a fuel stop", newTripDue(30)); assertTrue(newTripDue(31)); assertFalse(newTripDue(null))
     }
 
     @Test fun `the empty session on this unit is never chosen over Bluetooth`() {

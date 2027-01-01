@@ -40,6 +40,8 @@ class HomeActivity : Activity() {
     private lateinit var chime: ChimeKey
     private lateinit var tripKm: TextView
     private lateinit var tripTime: TextView
+    private lateinit var tripTitle: TextView
+    private lateinit var tripNote: TextView
     private lateinit var title: TextView
     private lateinit var artist: TextView
     private lateinit var art: ImageView
@@ -183,15 +185,18 @@ class HomeActivity : Activity() {
         addView(card().apply {
             tripKm = ui.text("", 34f).apply { typeface = Ui.NUMBERS }
             tripTime = ui.text("", 20f)
-            addView(ui.text("This trip", 17f, ui.look.soft))
+            tripTitle = ui.oneLine(ui.text("", 17f, ui.look.soft))
+            tripNote = ui.oneLine(ui.text("", 17f, ui.look.accent))
+            addView(tripTitle)
             addView(tripKm)
             addView(tripTime)
-            addView(ui.text("Hold to start again", 15f, ui.look.soft))
+            addView(tripNote)
             background = ui.touch(ui.look.card)
+            setOnClickListener { startActivity(Intent(this@HomeActivity, TripsActivity::class.java)) }
             setOnLongClickListener {
                 Drive.newTrip(this@HomeActivity)
                 refresh()
-                toast("New trip started")
+                toast("New drive started")
                 true
             }
         }, LinearLayout.LayoutParams(0, MATCH_PARENT, 0.82f).apply { leftMargin = ui.dp(12) })
@@ -275,8 +280,11 @@ class HomeActivity : Activity() {
             else -> "Waiting for GPS"
         })
         chime.refresh()
-        set(tripKm, "${distanceText(Drive.trip.metres)} km")
-        set(tripTime, durationText(Drive.trip.seconds))
+        val card = TripCard.now(this)
+        set(tripTitle, card.title)
+        set(tripKm, card.distance)
+        set(tripTime, card.time)
+        set(tripNote, card.note)
 
         val h = Drive.heading()
         needle.angle = h ?: 0f

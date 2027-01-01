@@ -46,8 +46,15 @@ object Store {
     /** "off", "music" or "headunit". */
     fun autoStart(c: Context) = get(c, "autostart", "off")
 
-    fun trip(c: Context) = Trip(get(c, "trip.m")?.toDoubleOrNull() ?: 0.0, get(c, "trip.s")?.toDoubleOrNull() ?: 0.0)
-    fun saveTrip(c: Context, t: Trip) = put(c, "trip.m" to t.metres.toString(), "trip.s" to t.seconds.toString())
+    private fun decimal(c: Context, key: String) = get(c, key)?.toDoubleOrNull() ?: 0.0
+    fun trip(c: Context) = Trip(
+        decimal(c, "trip.m"), decimal(c, "trip.s"), decimal(c, "trip.slow"),
+        get(c, "trip.start")?.toLongOrNull() ?: 0, get(c, "trip.end")?.toLongOrNull() ?: 0,
+    )
+    fun saveTrip(c: Context, t: Trip) = put(
+        c, "trip.m" to t.metres.toString(), "trip.s" to t.seconds.toString(), "trip.slow" to t.slow.toString(),
+        "trip.start" to t.start.toString(), "trip.end" to t.end.toString(),
+    )
     fun mark(c: Context) = Mark.decode(get(c, "mark"))
     fun speedMatch(c: Context) = int(c, "speed.match", 0).coerceIn(-10, 15)
     /** Seconds to wait before the welcome sound. Some units stay silent for a moment after the key. */
