@@ -10,6 +10,9 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
+import android.graphics.PorterDuffXfermode
+import android.graphics.RadialGradient
+import android.graphics.Shader
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -157,6 +160,13 @@ class Wave private constructor(private val seed: Float, private val tall: Float,
     }
 }
 
+/** A lamp a little out of focus: a bright middle, an even disc as a lens makes it, and a wide faint glow. */
+fun disc(): Bitmap = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888).also {
+    val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    p.shader = RadialGradient(64f, 64f, 64f, intArrayOf(0xFFFFFFFF.toInt(), 0xE0FFFFFF.toInt(), 0xB0FFFFFF.toInt(), 0x40FFFFFF, 0x12FFFFFF, 0x00FFFFFF), floatArrayOf(0f, 0.12f, 0.24f, 0.30f, 0.6f, 1f), Shader.TileMode.CLAMP)
+    Canvas(it).drawCircle(64f, 64f, 64f, p)
+}
+
 /** One tree or bush: where it stands in the repeating stretch of road, and how large it grows. */
 class Plant(val x: Double, val y: Double, val kind: Int, val height: Double)
 
@@ -256,7 +266,7 @@ class RoadView(c: Context, val sky: Sky, private val yaris: Boolean, private val
     private var wanted = 0.0
     /** On the music screen the light lies before the cassette, because the edges of the road are behind it. */
     var floorLight = false
-    private val waves by lazy { if (floorLight) listOf(Wave.floor(672f, 0f, 1.25f)) else listOf(Wave.road(LEFT_EDGE, 0f, 1.3f), Wave.road(RIGHT_EDGE, 1.3f, 2.8f)) }
+    private val waves by lazy { if (floorLight) listOf(Wave.floor(672f, 0f, 1.25f)) else listOf(Wave.road(LEFT_EDGE, 0f, 1.9f), Wave.road(RIGHT_EDGE, 1.3f, 3.2f)) }
     /** Bright at the foot and gone at the top. */
     private val beam by lazy { Bitmap.createBitmap(1, 64, Bitmap.Config.ARGB_8888).also { for (i in 0..63) it.setPixel(0, i, Color.argb((255 * (i / 63.0).pow(1.6)).toInt(), 255, 255, 255)) } }
     private val beams = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -301,6 +311,47 @@ class RoadView(c: Context, val sky: Sky, private val yaris: Boolean, private val
         if (wanted > 0) motion.wake()
     }
 
+    // ---------------------------------------------------- lamps and stars
+
+    private val lampLight by lazy { disc() }
+    private val glow by lazy { Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD) } }
+    private val warm = PorterDuffColorFilter(Color.rgb(255, 200, 128), PorterDuff.Mode.MULTIPLY)
+    /** On the music screen other lights take their place. */
+    var lamps = sky != Sky.DAY
+    private val stars by lazy { val r = java.util.Random(11); FloatArray(160) { if (it % 2 == 0) r.nextFloat() * RoadCamera.WIDE else r.nextFloat().let { y -> y * y * 215 } } }
+
+    private fun lamps(c: Canvas) {
+        if (sky == Sky.NIGHT) {
+            mark.style = Paint.Style.STROKE; mark.strokeCap = Paint.Cap.ROUND; mark.color = Color.rgb(214, 226, 240)
+            mark.alpha = 150; mark.strokeWidth = 1.6f; c.drawPoints(stars, 0, 110, mark)
+            mark.alpha = 215; mark.strokeWidth = 2.6f; c.drawPoints(stars, 110, 50, mark)
+            mark.strokeCap = Paint.Cap.BUTT
+        }
+        if (!lamps) return
+        glow.colorFilter = warm
+        val k = if (sky == Sky.NIGHT) 1f else 0.5f
+        for (i in 6 downTo 0) for (left in SIDES) {
+            val x = LAMP_GAP - travelled.mod(LAMP_GAP) + i * LAMP_GAP
+            val y = if (left) 5.4 else -10.9
+            val d = RoadCamera.place(x, y, 0.3, p)
+            if (d < 9) continue
+            RoadCamera.place(x, y, 7.6, p, 2)
+            // Soft at the far end, where new lamps come into sight.
+            val a = k * min(1.0, (7 * LAMP_GAP - x) / 60).toFloat()
+            mark.style = Paint.Style.STROKE; mark.color = sky.posts; mark.alpha = (255 * min(1f, a * 2)).toInt()
+            mark.strokeWidth = RoadCamera.size(0.14, d).coerceAtLeast(1f)
+            c.drawLine(p[0], p[1], p[2], p[3], mark)
+            RoadCamera.place(x, y + if (left) -1.5 else 1.5, 7.9, p, 4)
+            c.drawLine(p[2], p[3], p[4], p[5], mark)
+            // The pool of light on the road, then the lamp.
+            RoadCamera.place(x, y + if (left) -2.6 else 2.6, 0.0, p, 6)
+            val w = RoadCamera.size(5.2, d); val h = w * 0.13f
+            glow.alpha = (105 * a).toInt(); box.set(p[6] - w, p[7] - h, p[6] + w, p[7] + h); c.drawBitmap(lampLight, null, box, glow)
+            val r = RoadCamera.size(0.42, d) * 1.5f + 7
+            glow.alpha = (235 * a).toInt(); box.set(p[4] - r, p[5] - r, p[4] + r, p[5] + r); c.drawBitmap(lampLight, null, box, glow)
+        }
+    }
+
     /** The song as light along the road, in the owner's [colour]. It sinks to a thin line when the music stops. */
     fun music(play: Boolean, mood: Mood, colour: Int) {
         if (edge.color or OPAQUE != colour or OPAQUE) {
@@ -331,6 +382,7 @@ class RoadView(c: Context, val sky: Sky, private val yaris: Boolean, private val
         c.drawBitmap(road, null, box, smooth)
         dashes(c)
         posts(c)
+        if (sky != Sky.DAY) lamps(c)
         plants(c)
         sign?.let { (a, b, top) ->
             mark.style = Paint.Style.FILL
@@ -421,6 +473,8 @@ class RoadView(c: Context, val sky: Sky, private val yaris: Boolean, private val
 
     companion object {
         private const val BARRIER = -10.55
+        private const val LAMP_GAP = 38.0
+        private val SIDES = booleanArrayOf(false, true)
         private const val LEFT_EDGE = 1.9
         private const val RIGHT_EDGE = -9.1
         private const val OPAQUE = 0xFF000000.toInt()

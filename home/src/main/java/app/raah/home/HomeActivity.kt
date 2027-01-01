@@ -14,6 +14,7 @@ import android.text.format.DateFormat
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import kotlin.math.sin
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
@@ -159,7 +160,7 @@ class HomeActivity : Activity() {
         if (yaris) board.put(car, 690, 310, 1180, 590) else board.put(car, 690, 322, 1246, 600)
 
         val time = ui.column().apply {
-            clock = words(104f, sky.ink)
+            clock = words(112f, sky.ink, Type.thin)
             date = words(28f, sky.ink)
             hello = words(22f, sky.inkSoft)
             addView(clock); addView(date); addView(hello)
@@ -167,21 +168,27 @@ class HomeActivity : Activity() {
         }
         board.put(time, 36, 22, 420, 220)
 
-        // The cassette, with the song on its label.
-        val tone = when (sky) { Sky.DAY -> Color.WHITE; Sky.DUSK -> Color.rgb(236, 214, 198); Sky.NIGHT -> Color.rgb(176, 180, 188) }
-        val cassette = CassetteView(a, Store.accent(a).colour(false), lite, tone, small = true)
-        tape = cassette; title = cassette.title; artist = cassette.artist
+        // The music: a small cassette, the song, and its time as a little road.
+        val cassette = CassetteView(a, Store.accent(a).colour(false), lite, if (sky == Sky.NIGHT) Color.rgb(200, 203, 210) else Color.WHITE, small = true)
+        tape = cassette
+        val panel = View(a).apply { background = ui.touch(GLASS, 22); setOnClickListener { openMusic() }; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+        board.put(panel, 214, 426, 682, 592)
         cassette.setOnClickListener { openMusic() }
-        board.put(cassette, 430, 20, 750, 224)
+        board.put(cassette, 226, 449, 390, 554)
+        title = words(24f, Color.WHITE, Type.signBold); artist = words(21f, night.soft)
+        val song = ui.column().apply { addView(title); addView(artist); isClickable = false }
+        board.put(song, 402, 436, 680, 495)
+        bar = ProgressView(a, night, true) { Music.seek(a, it) }
+        board.put(bar!!, 402, 493, 672, 519)
         fun key(g: Glyph, label: String, tap: () -> Unit) = GlyphView(a, g, if (g == Glyph.PLAY) night.onAccent else Color.WHITE).apply {
-            background = ui.touch(if (g == Glyph.PLAY) night.accent else GLASS, 34)
+            background = ui.touch(if (g == Glyph.PLAY) night.accent else Color.argb(40, 255, 255, 255), 34)
             contentDescription = label
             setOnClickListener { tap() }
         }
         val before = key(Glyph.PREVIOUS, "Previous song") { Music.previous(a) }
         playKey = key(Glyph.PLAY, "Play") { playPause() }
         val after = key(Glyph.NEXT, "Next song") { Music.next(a) }
-        board.put(before, 430, 231, 524, 299); board.put(playKey, 534, 231, 646, 299); board.put(after, 656, 231, 750, 299)
+        board.put(before, 402, 520, 480, 586); board.put(playKey, 488, 520, 586, 586); board.put(after, 594, 520, 672, 586)
 
         // The motorway sign: the live map, and Directions below it.
         val sign = View(a).apply { background = SignPanel(sky) }
@@ -200,20 +207,20 @@ class HomeActivity : Activity() {
         }
         board.put(way, 862, 222, 1242, 294)
 
-        // The speed dial.
+        // The speed stands in the sky: a large number with an open scale around it.
         val face = FrameLayout(a).apply {
-            dial = DialView(a, night.accent, lite)
+            dial = DialView(a, Store.accent(a).colour(sky == Sky.NIGHT), lite, sky.ink)
             addView(dial, MATCH_PARENT, MATCH_PARENT)
-            speed = words(112f, Color.WHITE).apply { gravity = Gravity.CENTER }
-            addView(speed, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ui.dp(62) })
-            addView(words(20f, night.soft).apply { text = "km/h"; gravity = Gravity.CENTER }, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ui.dp(172) })
-            speedNote = words(16f, night.soft).apply { gravity = Gravity.CENTER }
-            addView(speedNote, FrameLayout.LayoutParams(ui.dp(172), WRAP_CONTENT, Gravity.CENTER_HORIZONTAL).apply { topMargin = ui.dp(194) })
+            speed = words(118f, sky.ink).apply { gravity = Gravity.CENTER }
+            addView(speed, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ui.dp(48) })
+            addView(words(21f, sky.ink).apply { text = "km/h"; gravity = Gravity.CENTER }, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ui.dp(170) })
+            speedNote = words(16f, sky.inkSoft).apply { gravity = Gravity.CENTER }
+            addView(speedNote, FrameLayout.LayoutParams(ui.dp(180), WRAP_CONTENT, Gravity.CENTER_HORIZONTAL).apply { topMargin = ui.dp(194) })
             setOnClickListener { if (!Drive.allowed(a)) settings(SetupActivity.PERMISSIONS) else SportActivity.open(a) }
             chime = ChimeKey(a, night)
-            addView(chime, FrameLayout.LayoutParams(ui.dp(88), ui.dp(70), Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = ui.dp(10) })
+            addView(chime, FrameLayout.LayoutParams(ui.dp(88), ui.dp(70), Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM))
         }
-        board.put(face, 222, 306, 522, 606)
+        board.put(face, 426, 18, 726, 308)
 
         // The milestone at the roadside, with the trip painted on it.
         val stone = if (sky == Sky.NIGHT) Color.rgb(28, 28, 30) else Color.rgb(34, 32, 30)
@@ -235,7 +242,7 @@ class HomeActivity : Activity() {
         val dock = dock(Apps.SHORTCUTS, true).apply { background = ui.shape(GLASS, 20); setPadding(ui.dp(6), ui.dp(5), ui.dp(6), ui.dp(5)) }
         board.put(dock, 16, 614, 1264, 702)
 
-        entering = listOf(time to UP, cassette to UP, before to UP, playKey to UP, after to UP, face to LEFT, trip to STAY, dock to DOWN)
+        entering = listOf(time to UP, face to UP, panel to LEFT, cassette to LEFT, song to LEFT, bar!! to LEFT, before to LEFT, playKey to LEFT, after to LEFT, trip to STAY, dock to DOWN)
         return board
     }
 
@@ -367,7 +374,17 @@ class HomeActivity : Activity() {
             addView(ui.oneLine(ui.text(label, 16f, if (glass) Color.WHITE else ui.look.text)).apply { gravity = Gravity.CENTER; setPadding(ui.dp(4), ui.dp(4), ui.dp(4), 0) })
         }
         Apps.shortcuts(this@HomeActivity).take(slots).forEach { a ->
-            add(key(a.label, ImageView(this@HomeActivity).apply { setImageDrawable(Apps.icon(this@HomeActivity, a)) }).apply { setOnClickListener { open(a) } })
+            
+            // Our own line icons where we know what an app is for, in one style with the rest. Other apps keep theirs.
+            val own = if (!glass) null else when {
+                a == Apps.role(this@HomeActivity, Apps.MUSIC) -> Glyph.NOTE
+                a == Apps.role(this@HomeActivity, Apps.HEADUNIT) -> Glyph.CAR
+                a.pkg == "com.hcn.autoradio" -> Glyph.RADIO
+                a.pkg == "com.hcn.autosetting" -> Glyph.WHEEL
+                a.pkg == "com.android.settings" -> Glyph.GEAR
+                else -> null
+            }
+            add(key(a.label, if (own != null) GlyphView(this@HomeActivity, own, Color.WHITE) else ImageView(this@HomeActivity).apply { setImageDrawable(Apps.icon(this@HomeActivity, a)) }).apply { setOnClickListener { open(a) } })
         }
         add(key("All apps", GlyphView(this@HomeActivity, Glyph.GRID, accent)).apply { setOnClickListener { startActivity(Intent(this@HomeActivity, AppsActivity::class.java)) } })
         add(key("Raah settings", GlyphView(this@HomeActivity, Glyph.SLIDERS, accent)).apply { setOnClickListener { settings(SetupActivity.NAME) } })
@@ -427,6 +444,7 @@ class HomeActivity : Activity() {
             set(title, s.title)
             set(artist, s.artist ?: "")
         }
+        tape?.let { set(it.title, s?.title ?: ""); set(it.artist, s?.artist ?: "") }
         art?.visibility = if (s?.art != null) View.VISIBLE else View.GONE
         if (s?.art != null) art?.setImageBitmap(s.art)
         bar?.show(s?.positionMs, s?.lengthMs, s?.canSeek ?: false)
@@ -435,7 +453,7 @@ class HomeActivity : Activity() {
         val mood = Moods.of(this, s?.title, s?.artist)?.mood ?: Mood.CALM
         tape?.mood = mood
         // On the move the waves keep to their slow pace.
-        road?.let { it.music(playing, if (Drive.moving()) Mood.CALM else mood, Store.accent(this).colour(it.sky != Sky.DAY)) }
+        road?.let { it.music(playing, if (Drive.moving()) Mood.CALM else mood, Store.accent(this).colour(true)) }
     }
 
     private fun playPause() {
@@ -484,7 +502,7 @@ class SignPanel(sky: Sky) : android.graphics.drawable.Drawable() {
     override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
 }
 
-enum class Glyph { PLAY, PAUSE, NEXT, PREVIOUS, NEEDLE, GRID, SLIDERS }
+enum class Glyph { PLAY, PAUSE, NEXT, PREVIOUS, NEEDLE, GRID, SLIDERS, NOTE, CAR, RADIO, WHEEL, GEAR }
 
 /** Our own simple icons. */
 class GlyphView(c: android.content.Context, glyph: Glyph, colour: Int) : View(c) {
@@ -494,6 +512,7 @@ class GlyphView(c: android.content.Context, glyph: Glyph, colour: Int) : View(c)
         set(v) { if (field != v) { field = v; invalidate() } }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colour }
     private val path = Path()
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colour; style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
 
     override fun onDraw(c: Canvas) {
         val s = minOf(width, height) * if (glyph == Glyph.NEEDLE || isClickable.not()) 0.46f else 0.23f
@@ -510,6 +529,31 @@ class GlyphView(c: android.content.Context, glyph: Glyph, colour: Int) : View(c)
                 c.drawRoundRect(s * 0.6f, -s * 0.85f, s * 0.95f, s * 0.85f, s * 0.1f, s * 0.1f, fill)
             }
             Glyph.NEEDLE -> { c.rotate(angle); path.moveTo(0f, -s); path.lineTo(s * 0.66f, s * 0.8f); path.lineTo(0f, s * 0.42f); path.lineTo(-s * 0.66f, s * 0.8f); path.close(); c.drawPath(path, fill) }
+            Glyph.NOTE -> {
+                c.drawCircle(-s * 0.5f, s * 0.62f, s * 0.28f, fill); c.drawCircle(s * 0.52f, s * 0.42f, s * 0.28f, fill)
+                path.moveTo(-s * 0.26f, s * 0.6f); path.lineTo(-s * 0.26f, -s * 0.66f); path.lineTo(s * 0.76f, -s * 0.88f); path.lineTo(s * 0.76f, s * 0.4f)
+                draw(c, s)
+            }
+            Glyph.CAR -> {
+                path.moveTo(-s * 0.95f, s * 0.5f); path.lineTo(-s * 0.95f, s * 0.02f); path.lineTo(-s * 0.66f, -s * 0.1f); path.lineTo(-s * 0.42f, -s * 0.62f); path.lineTo(s * 0.42f, -s * 0.62f)
+                path.lineTo(s * 0.66f, -s * 0.1f); path.lineTo(s * 0.95f, s * 0.02f); path.lineTo(s * 0.95f, s * 0.5f); path.close(); path.moveTo(-s * 0.66f, -s * 0.1f); path.lineTo(s * 0.66f, -s * 0.1f)
+                draw(c, s); c.drawCircle(-s * 0.56f, s * 0.2f, s * 0.11f, fill); c.drawCircle(s * 0.56f, s * 0.2f, s * 0.11f, fill)
+            }
+            Glyph.RADIO -> {
+                path.addRoundRect(-s * 0.95f, -s * 0.3f, s * 0.95f, s * 0.8f, s * 0.16f, s * 0.16f, Path.Direction.CW); path.addCircle(-s * 0.42f, s * 0.25f, s * 0.25f, Path.Direction.CW)
+                path.moveTo(-s * 0.55f, -s * 0.3f); path.lineTo(s * 0.55f, -s * 0.85f); path.moveTo(s * 0.12f, s * 0.1f); path.lineTo(s * 0.62f, s * 0.1f); path.moveTo(s * 0.12f, s * 0.42f); path.lineTo(s * 0.62f, s * 0.42f)
+                draw(c, s)
+            }
+            Glyph.WHEEL -> {
+                path.addCircle(0f, 0f, s * 0.88f, Path.Direction.CW); path.addCircle(0f, 0f, s * 0.22f, Path.Direction.CW)
+                path.moveTo(-s * 0.22f, 0f); path.lineTo(-s * 0.86f, -s * 0.1f); path.moveTo(s * 0.22f, 0f); path.lineTo(s * 0.86f, -s * 0.1f); path.moveTo(0f, s * 0.22f); path.lineTo(0f, s * 0.88f)
+                draw(c, s)
+            }
+            Glyph.GEAR -> {
+                path.addCircle(0f, 0f, s * 0.55f, Path.Direction.CW); path.addCircle(0f, 0f, s * 0.18f, Path.Direction.CW)
+                for (i in 0..7) { val a = i * Math.PI / 4; val x = Math.cos(a).toFloat() * s; val y = Math.sin(a).toFloat() * s; path.moveTo(x * 0.6f, y * 0.6f); path.lineTo(x * 0.9f, y * 0.9f) }
+                draw(c, s)
+            }
             Glyph.GRID -> for (i in -1..1) for (j in -1..1) c.drawCircle(i * s * 0.68f, j * s * 0.68f, s * 0.22f, fill)
             Glyph.SLIDERS -> for (i in -1..1) {
                 val y = i * s * 0.66f
@@ -519,10 +563,12 @@ class GlyphView(c: android.content.Context, glyph: Glyph, colour: Int) : View(c)
         }
         c.restore()
     }
+
+    private fun draw(c: Canvas, s: Float) { line.strokeWidth = s * 0.15f; c.drawPath(path, line) }
 }
 
-/** Song progress. It can be dragged only if the music app really supports it, which Bluetooth on this unit does not. */
-class ProgressView(c: android.content.Context, private val look: Look, private val onSeek: (Long) -> Unit) : View(c) {
+/** With [road] the line is a gently winding little road and the song drives along it. Song progress. It can be dragged only if the music app really supports it, which Bluetooth on this unit does not. */
+class ProgressView(c: android.content.Context, private val look: Look, private val road: Boolean = false, private val onSeek: (Long) -> Unit) : View(c) {
     private var at: Long? = null
     private var length: Long? = null
     private var canSeek = false
@@ -545,11 +591,26 @@ class ProgressView(c: android.content.Context, private val look: Look, private v
         c.drawText(clockText(a), 0f, y + 5 * d, small)
         clockText(l).let { c.drawText(it, width - small.measureText(it), y + 5 * d, small) }
         val x = left + (right - left) * (a / l.toFloat()).coerceIn(0f, 1f)
+        if (road) return winding(c, left, right, x, y)
         fill.color = look.raised
         c.drawRoundRect(left, y - 3 * d, right, y + 3 * d, 3 * d, 3 * d, fill)
         fill.color = look.accent
         c.drawRoundRect(left, y - 3 * d, x, y + 3 * d, 3 * d, 3 * d, fill)
         if (canSeek) c.drawCircle(x, y, 9 * d, fill)
+    }
+
+    private val way = Path()
+    private val asphalt = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+    private var drawn = 0f
+
+    private fun winding(c: Canvas, left: Float, right: Float, x: Float, y: Float) {
+        val wide = (height * 0.24f).coerceIn(5 * d, 11 * d)
+        fun at(px: Float) = y - (height - wide * 2.2f) / 2 * sin((px - left) / (right - left) * 3 * Math.PI).toFloat()
+        if (drawn != right) { drawn = right; way.reset(); way.moveTo(left, at(left)); for (i in 1..40) { val px = left + (right - left) * i / 40; way.lineTo(px, at(px)) } }
+        asphalt.strokeWidth = wide
+        asphalt.color = Color.argb(70, 255, 255, 255); c.drawPath(way, asphalt)
+        c.save(); c.clipRect(0f, 0f, x, height.toFloat()); asphalt.color = look.accent; c.drawPath(way, asphalt); c.restore()
+        fill.color = Color.WHITE; c.drawCircle(x, at(x), wide * 0.95f, fill)
     }
 
     @android.annotation.SuppressLint("ClickableViewAccessibility")

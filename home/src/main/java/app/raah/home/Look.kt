@@ -99,12 +99,15 @@ data class Look(val night: Boolean, val accent: Int) {
 object Type {
     var sign: Typeface = Typeface.DEFAULT; private set
     var signBold: Typeface = Typeface.DEFAULT_BOLD; private set
+    /** Large, quiet figures: the clock. */
+    var thin: Typeface = Typeface.DEFAULT; private set
     var body: Typeface = Typeface.DEFAULT; private set
     var medium: Typeface = Typeface.DEFAULT_BOLD; private set
 
     fun load(c: Context) = try {
         sign = c.resources.getFont(R.font.barlow_condensed_medium)
         signBold = c.resources.getFont(R.font.barlow_condensed_semibold)
+        thin = c.resources.getFont(R.font.barlow_condensed_light)
         body = c.resources.getFont(R.font.barlow_regular)
         medium = c.resources.getFont(R.font.barlow_medium)
     } catch (_: Exception) {

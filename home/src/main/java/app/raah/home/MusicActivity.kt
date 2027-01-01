@@ -13,7 +13,6 @@ import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import android.graphics.PorterDuffXfermode
-import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.os.Bundle
@@ -39,6 +38,7 @@ class MusicActivity : Activity() {
     private lateinit var artist: TextView
     private lateinit var bar: ProgressView
     private lateinit var playKey: GlyphView
+    private lateinit var head: TextView
     private lateinit var moodNote: TextView
     private lateinit var calm: TextView
     private lateinit var energetic: TextView
@@ -69,11 +69,11 @@ class MusicActivity : Activity() {
         window.statusBarColor = Color.rgb(8, 11, 15); window.navigationBarColor = Color.rgb(8, 11, 15)
         val lite = Store.lite(this)
         tape = CassetteView(this, Store.accent(this).colour(false), lite)
-        road = RoadView(this, Sky.NIGHT, false, "", lite).apply { milestone = false; floorLight = true }
+        road = RoadView(this, Sky.NIGHT, false, "", lite).apply { milestone = false; floorLight = true; lamps = false }
         lights = RoadLights(this, lite, road) { tape.lamp = it }
         title = ui.text("", 40f).apply { typeface = Type.signBold; maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
         artist = ui.oneLine(ui.text("", 30f, Color.rgb(214, 224, 232))).apply { typeface = Type.sign }
-        bar = ProgressView(this, ui.look) { Music.seek(this, it) }
+        bar = ProgressView(this, ui.look, true) { Music.seek(this, it) }
         fun key(g: Glyph, label: String, tap: () -> Unit) = GlyphView(this, g, if (g == Glyph.PLAY) ui.look.onAccent else ui.look.text).apply {
             background = ui.touch(if (g == Glyph.PLAY) ui.look.accent else Color.argb(225, 35, 49, 60), 45)
             contentDescription = label
@@ -89,6 +89,7 @@ class MusicActivity : Activity() {
         judge = ui.button("Let Raah judge") { allowEar() }
         val moods = ui.line().apply { for ((i, v) in listOf(calm, energetic, judge).withIndex()) addView(v, LinearLayout.LayoutParams(0, WRAP_CONTENT, if (i == 2) 1.3f else 1f).apply { leftMargin = if (i == 0) 0 else ui.dp(10) }) }
         moodNote = ui.text("", 20f, Color.rgb(206, 216, 224)).apply { maxLines = 2; gravity = Gravity.BOTTOM }
+        head = ui.oneLine(ui.text("", 40f)).apply { typeface = Type.sign; gravity = Gravity.CENTER }
         val home = ui.button("Home") { finish() }
         val player = Apps.role(this, Apps.MUSIC)
         val app = ui.button(if (player == null) "Choose a music app" else "Open ${player.label}") {
@@ -101,6 +102,7 @@ class MusicActivity : Activity() {
         if (cfg.screenWidthDp >= 900 && cfg.screenHeightDp >= 560) {
             board.put(home, 36, 28, 166, 96)
             board.put(app, 980, 28, 1244, 96)
+            board.put(head, 190, 28, 956, 96)
             board.put(tape, 36, 124, 716, 557)
             board.put(ui.column().apply { gravity = Gravity.BOTTOM; addView(title); addView(artist) }, 772, 130, 1244, 300)
             board.put(bar, 772, 316, 1244, 356)
@@ -130,6 +132,9 @@ class MusicActivity : Activity() {
         playKey.contentDescription = if (wanted ?: playing) "Pause" else "Play"
         val name = s?.title ?: if (!Music.hasAccess(this)) "Song details are not allowed" else if (playing) "Music is playing" else "No music playing"
         set(title, name); set(artist, s?.artist ?: if (s?.title == null && playing) "Song details not available" else "")
+        // The time, and the speed while it is known.
+        val time = java.text.SimpleDateFormat(if (android.text.format.DateFormat.is24HourFormat(this)) "HH:mm" else "h:mm", java.util.Locale.ENGLISH).format(java.util.Date())
+        set(head, time + (Drive.speed()?.let { "      ${matched(it, Store.speedMatch(this))} km/h" } ?: ""))
         set(tape.title, s?.title ?: ""); set(tape.artist, s?.artist ?: "")
         tape.contentDescription = "Cassette"
         bar.show(s?.positionMs, s?.lengthMs, s?.canSeek ?: false)
@@ -194,12 +199,7 @@ class MusicActivity : Activity() {
  * road move with the mood of the song, not with the car, and rest when the music does.
  */
 class RoadLights(c: Context, lite: Boolean, private val road: RoadView, private val passing: (Float) -> Unit) : View(c) {
-    private val disc = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888).also {
-        // A bright middle, an even disc as a lens makes it, and a wide faint glow.
-        val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        p.shader = RadialGradient(64f, 64f, 64f, intArrayOf(0xFFFFFFFF.toInt(), 0xE0FFFFFF.toInt(), 0xB0FFFFFF.toInt(), 0x40FFFFFF, 0x12FFFFFF, 0x00FFFFFF), floatArrayOf(0f, 0.12f, 0.24f, 0.30f, 0.6f, 1f), Shader.TileMode.CLAMP)
-        Canvas(it).drawCircle(64f, 64f, 64f, p)
-    }
+    private val disc = disc()
     private val light = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD) }
     private val shade = Paint()
     private val mast = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(26, 29, 35) }

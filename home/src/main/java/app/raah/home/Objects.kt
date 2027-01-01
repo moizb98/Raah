@@ -138,8 +138,11 @@ class Motion(private val view: View, private val lite: Boolean, private val step
     override fun onViewDetachedFromWindow(v: View) { Choreographer.getInstance().removeFrameCallback(this); running = false }
 }
 
-/** The round speed dial. The needle moves like a real one, and a mark shows the speed chosen for the chime. */
-class DialView(c: Context, private val accent: Int, lite: Boolean) : View(c) {
+/**
+ * With [open] the dial has no plate: only its scale stands in the sky, in this colour.
+ *
+ * The round speed dial. The needle moves like a real one, and a mark shows the speed chosen for the chime. */
+class DialView(c: Context, private val accent: Int, lite: Boolean, private val open: Int = 0) : View(c) {
     private var target = 0f
     private var at = 0f
     private var push = 0f
@@ -187,6 +190,7 @@ class DialView(c: Context, private val accent: Int, lite: Boolean) : View(c) {
         c.translate(width / 2f, height / 2f)
         // Soft shadow, metal rim, dark face.
         ink.style = Paint.Style.FILL; ink.shader = null
+        if (open == 0) {
         ink.color = Color.argb(60, 0, 0, 0); c.drawCircle(0f, r * 0.02f, r, ink)
         ink.color = Color.BLACK
         ink.shader = rim
@@ -194,12 +198,13 @@ class DialView(c: Context, private val accent: Int, lite: Boolean) : View(c) {
         ink.shader = glass
         c.drawCircle(0f, 0f, r * 0.945f, ink)
         ink.shader = null
+        }
 
         // The part already passed, as a thin coloured line at the edge.
         ink.style = Paint.Style.STROKE; ink.strokeCap = Paint.Cap.BUTT
         box.set(-r * 0.905f, -r * 0.905f, r * 0.905f, r * 0.905f)
         ink.strokeWidth = r * 0.022f
-        ink.color = Color.argb(46, 255, 255, 255); c.drawArc(box, 150f, 240f, false, ink)
+        ink.color = if (open == 0) Color.argb(46, 255, 255, 255) else open and 0x3CFFFFFF; c.drawArc(box, 150f, 240f, false, ink)
         if (known && at > 0.3f) { ink.color = accent; c.drawArc(box, 150f, 240f * at / TOP, false, ink) }
 
         for (v in 0..TOP step 5) {
@@ -207,10 +212,10 @@ class DialView(c: Context, private val accent: Int, lite: Boolean) : View(c) {
             val main = v % 20 == 0
             val long = if (main) 0.115f else if (v % 10 == 0) 0.075f else 0.045f
             ink.strokeWidth = r * if (main) 0.02f else 0.011f
-            ink.color = if (main) Color.rgb(236, 240, 242) else Color.rgb(132, 144, 153)
+            ink.color = if (open != 0) (if (main) open else open and 0x8CFFFFFF.toInt()) else if (main) Color.rgb(236, 240, 242) else Color.rgb(132, 144, 153)
             val x = cos(a).toFloat(); val y = sin(a).toFloat()
             c.drawLine(x * r * 0.87f, y * r * 0.87f, x * r * (0.87f - long), y * r * (0.87f - long), ink)
-            if (main) { figures.textSize = r * 0.125f; figures.color = Color.rgb(214, 221, 226); c.drawText("$v", x * r * 0.655f, y * r * 0.655f + figures.textSize * 0.36f, figures) }
+            if (main) { figures.textSize = r * 0.125f; figures.color = if (open != 0) open else Color.rgb(214, 221, 226); c.drawText("$v", x * r * 0.655f, y * r * 0.655f + figures.textSize * 0.36f, figures) }
         }
         if (limit in 1..TOP) {
             c.save(); c.rotate(angle(limit.toFloat()))

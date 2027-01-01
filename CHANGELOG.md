@@ -5,8 +5,10 @@ The sections down to "Offline map of Pakistan" arrive together in the first vers
 ## New look - the living road
 
 - Home screen: your own Yaris on a motorway with hills. Trees, posts, lane marks and wheels move at the real GPS speed, and rest when the car stands. The light follows the time of day: day, sunset or sunrise, and night.
-- Round speed dial with a moving needle and a mark at your chime speed. The trip is painted on a milestone, and the live map and Directions are on a motorway sign.
-- A cassette with the song on its label. The reels turn while music plays, and the tape winds on with the song.
+- The speed stands large in the sky, inside an open dial with a moving needle and a mark at your chime speed. The trip is painted on a milestone, and the live map and Directions are on a motorway sign.
+- Music on the home screen: a small cassette whose reels turn, the song and artist, and the time of the song as a winding little road.
+- At night, lamps pass along the road under a sky with stars. By day the sky is blue.
+- The large buttons have our own line icons for music, Open Headunit, radio, car settings and settings. Other apps keep their icons.
 - New music screen: large cassette on a night road, with a calm or an energetic mood. Choose the mood once and Raah remembers it for that song. "Let Raah judge" listens to the unit's own sound, if the unit allows it.
 - The song is light along the road: waves in your colour run along both edges on the home screen, and below the cassette on the music screen. They follow play, pause and the mood, not the beat, and sink to a thin line when the music stops.
 - Welcome: the headlights come on in the dark, then your own words, shown and spoken. Write them in Settings > Welcome. The voice is made once on the unit, without internet. Then the travel dua for 4 seconds, in silence.
