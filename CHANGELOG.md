@@ -1,6 +1,13 @@
 # Changelog
 
-The sections down to "Offline map of Pakistan" arrive together in 0.2.38.
+## Driving view
+
+- Your Yaris is now on the left, in its own lane, seen from close behind, with the road running ahead of it.
+- What you use while driving is on the right, nearest to the driver: the map and Directions at the top, and below them the song with much larger music buttons.
+- The speed chime button is now to the right of the speed, and your drive is in a box under the clock instead of on the milestone.
+- The light waves run along the left edge of the road and along a lane line on the right.
+
+The sections from here down to "Offline map of Pakistan" arrived together in 0.2.38.
 
 ## New look - the living road
 

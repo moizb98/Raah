@@ -157,7 +157,7 @@ class LogicTest {
     @Test fun `the road camera puts things where the pictures have them`() {
         val p = FloatArray(2)
         // The number plate of the rendered car, measured in the picture.
-        RoadCamera.place(-2.315, 0.0, 0.80, p); assertEquals(1077f, p[0], 2f); assertEquals(438f, p[1], 2f)
+        RoadCamera.place(-2.315, 0.0, 0.80, p); assertEquals(291f, p[0], 2f); assertEquals(415f, p[1], 2f)
         val plants = planting()
         assertTrue(plants.zipWithNext().all { (a, b) -> a.x <= b.x }); assertEquals(plants.map { it.y }, planting().map { it.y })
         assertTrue("nothing grows on the road", plants.all { it.y > 5 || it.y < -11 })
