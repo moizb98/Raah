@@ -126,7 +126,7 @@ BEFORE=$(loud); part "(Play|Pause)" 50 50 where; X=$PX; Y=$PY; adb shell input s
 note "Volume before: $BEFORE, after the turn: $(loud)"; if [ "$BEFORE" != "$(loud)" ]; then pass "turning the ring changes the volume"; else fail "turning the ring changes the volume"; fi
 expect "turning does not change the widget" 'content-desc="(Play|Pause)\.' "$(ui)"
 adb shell input swipe $((X + 50)) $Y $((X - 60)) $Y 150; sleep 2; if ui | grep -qE 'content-desc="(Play|Pause)\.'; then fail "a swipe on the artwork changes the widget"; else pass "a swipe on the artwork changes the widget"; fi
-adb shell input swipe $X $Y $X $Y 1200; sleep 1; shot 05a-widgets; expect "a long touch opens the list" 'content-desc="Music"' "$(ui)"; part "Music" 50 50; expect "and music can be chosen again" 'content-desc="(Play|Pause)\.' "$(ui)"
+for i in 1 2 3 4; do fix 0; done; adb shell input swipe $X $Y $X $Y 1200; sleep 1; shot 05a-widgets; expect "a long touch opens the list" 'content-desc="Music"' "$(ui)"; part "Music" 50 50; expect "and music can be chosen again" 'content-desc="(Play|Pause)\.' "$(ui)"
 # The dial, the light around the edge and the waves, all at once. An emulator draws far more slowly than the unit, so this is only noted.
 adb shell dumpsys gfxinfo $PKG reset >/dev/null; for i in 1 2 3 4 5 6; do fix 20; done; shot 05b-home
 note "Home drawing: $(adb shell dumpsys gfxinfo $PKG | grep -E 'Total frames|Janky|percentile' | tr '\n' ' ')"
@@ -177,7 +177,7 @@ press() {
   if [ -z "$b" ]; then fail "text not found: $1"; return 1; fi
   read -r x1 y1 x2 y2 <<< "$b"; adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2)); sleep 1
 }
-part "Speed" 50 91; shot 12-drive; expect "the trip on the dial opens the drives" "Average speed" "$(ui)"
+for i in 1 2 3 4; do fix 0; done; part "Speed" 50 91; for i in 1 2 3; do fix 20; done; shot 12-drive; expect "the trip on the dial opens the drives" "Average speed" "$(ui)"
 tap "Start a new drive"; tap "Tap again to confirm"; sleep 1
 expect "the finished drive is filed" "^[0-9]+,[0-9]+,[1-9].*,end" "$(adb shell run-as $PKG cat /data/data/$PKG/files/drives.csv)"
 tap "History"; shot 13-history; expect "and listed" "Finished drives" "$(ui)"

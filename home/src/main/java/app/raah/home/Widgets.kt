@@ -177,7 +177,7 @@ class SpeedGauge(deck: Deck) : Gauge(deck, ROUND, ROUND) {
     override fun read(): Any = value()
     override fun changed() {
         val n = value()
-        val other = n.limit != v.limit
+        val other = n.limit != v.limit || n.muted != v.muted
         v = n
         if (other) newFace()
         if (at != target) { if (Moving.allowed) motion.wake() else at = target }
@@ -189,18 +189,18 @@ class SpeedGauge(deck: Deck) : Gauge(deck, ROUND, ROUND) {
     fun greet() { sweep = 0f; motion.wake() }
 
     private val over get() = v.limit > 0 && (v.kmh ?: 0) > v.limit
-    /** The bell shows while the speed is above the limit, and for as long as the chime is muted. */
-    private val bellShown get() = v.limit > 0 && (over || v.muted)
+    /** The bell takes the trip's place only above the limit. A muted chime has a grey mark. */
+    private val bellShown get() = over
 
     override fun face(c: Canvas) {
         picture(c, R.drawable.cockpit_dial, 180f)
         c.drawArc(-171f, -171f, 171f, 171f, FROM, SWEEP, false, pen.line(Color.argb(40, 255, 255, 255), 2f))
         for (n in 0..TOP step 40) if (v.limit == 0 || abs(n - v.limit) > 13) angle(n.toFloat()).let { pen.text(c, "$n", x(123f, it), y(123f, it) + 6, 17f, Color.rgb(185, 199, 218)) }
         if (v.limit > 0) {
-            val a = angle(v.limit.toFloat())
+            val a = angle(v.limit.toFloat()); val mark = if (v.muted) Pen.SOFT else AMBER
             c.save(); c.rotate(a + 90)
-            bell.reset(); bell.moveTo(0f, -168f); bell.lineTo(-9f, -183f); bell.lineTo(9f, -183f); bell.close(); c.drawPath(bell, pen.fill(AMBER)); c.restore()
-            pen.text(c, "${v.limit}", x(123f, a), y(123f, a) + 6, 18f, AMBER, Type.glassBold)
+            bell.reset(); bell.moveTo(0f, -168f); bell.lineTo(-9f, -183f); bell.lineTo(9f, -183f); bell.close(); c.drawPath(bell, pen.fill(mark)); c.restore()
+            pen.text(c, "${v.limit}", x(123f, a), y(123f, a) + 6, 18f, mark, Type.glassBold)
         }
     }
 
@@ -369,7 +369,7 @@ class MusicGauge(deck: Deck) : Gauge(deck, ROUND, ROUND) {
     /** Where the finger has turned the ring, between the unit's whole steps. */
     private var held: Float? = null
     private val rest = Runnable { held = null; refresh(); invalidate() }
-    private val beat = Beat(this, deck.lite) { dt ->
+    private val beat = Beat(this, deck.lite, late = true) { dt ->
         power += ((if (v.play.playing) 1f else 0f) - power) * min(1f, dt * 2f)
         if (!v.play.playing && power < 0.02f) power = 0f
         angle = (angle + dt * power * if (v.play.lively && !Drive.moving()) 14f else 8f).mod(360f)
@@ -427,16 +427,24 @@ class MusicGauge(deck: Deck) : Gauge(deck, ROUND, ROUND) {
 }
 
 /** Slow movement for as long as [step] returns true: ten pictures a second in Lite mode, which is enough and leaves the unit alone. */
-class Beat(private val view: View, private val lite: Boolean, private val step: (Float) -> Boolean) : Runnable {
+class Beat(private val view: View, private val lite: Boolean, private val late: Boolean = false, private val step: (Float) -> Boolean) : Runnable {
     private var last = 0L
     private var running = false
 
     fun go() {
         if (running || !Moving.allowed || !seen()) return
-        running = true; last = SystemClock.uptimeMillis(); view.postDelayed(this, gap)
+        running = true; last = SystemClock.uptimeMillis(); view.postDelayed(this, wait())
     }
 
-    private val gap get() = if (lite) 100L else 33L
+    /**
+     * Without the graphics chip, Android draws everything between two moving parts again if both move in the same
+     * picture. So in Lite mode the [late] part moves half a step after the other one.
+     */
+    private fun wait(): Long {
+        if (!lite) return 33
+        val into = (SystemClock.uptimeMillis() + if (late) 50 else 0) % 100
+        return if (into > 75) 200 - into else 100 - into
+    }
     /** Another app that opens takes the focus away, and then everything rests. */
     private fun seen() = view.isAttachedToWindow && view.hasWindowFocus() && view.isShown
 
@@ -445,7 +453,7 @@ class Beat(private val view: View, private val lite: Boolean, private val step: 
         if (!seen()) return
         val now = SystemClock.uptimeMillis()
         val more = step(((now - last) / 1000f).coerceIn(0f, 0.15f)); last = now
-        if (more) { running = true; view.postDelayed(this, gap) }
+        if (more) { running = true; view.postDelayed(this, wait()) }
     }
 }
 
