@@ -27,6 +27,7 @@ class PickerActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ui = Ui(this, Look.now(this))
+        Look.dim(this, ui.look.night)
         window.statusBarColor = ui.look.back
         window.navigationBarColor = ui.look.back
         list = ui.column()

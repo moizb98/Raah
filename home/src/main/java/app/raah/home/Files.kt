@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.AudioAttributes
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioTrack
 import android.media.ExifInterface
 import android.media.MediaCodec
@@ -168,18 +169,24 @@ object Sound {
 
     fun stop() { turn++ }
 
-    fun play(c: Context) {
+    private fun volume(c: Context) = c.getSystemService(AudioManager::class.java).let { "${it.getStreamVolume(AudioManager.STREAM_MUSIC)} of ${it.getStreamMaxVolume(AudioManager.STREAM_MUSIC)}" }
+
+    /** [wait] is in seconds. */
+    fun play(c: Context, wait: Int = 0) {
         val app = c.applicationContext
         val kind = Store.sound(app)
         val mine = ++turn
         if (kind == "off") return
         thread(name = "welcome-sound") {
             val (rate, pcm) = (if (kind == "own") own(app) else null) ?: (RATE to chime())
+            Thread.sleep(wait * 1000L)
             // Right after a full start the sound system may not be ready, so try for a few seconds.
-            for (attempt in 1..8) {
-                if (turn != mine || playOnce(rate, pcm, mine)) break
+            for (attempt in 1..12) {
+                if (turn != mine) return@thread Journal.add(app, "Welcome sound skipped")
+                if (playOnce(rate, pcm, mine)) return@thread Journal.add(app, "Welcome sound played (try $attempt, music volume ${volume(app)})")
                 Thread.sleep(500)
             }
+            Journal.add(app, "Welcome sound failed 12 times")
         }
     }
 
@@ -194,10 +201,14 @@ object Sound {
                 .build()
             t.play()
             var i = 0
+            val began = System.nanoTime()
             while (i < pcm.size && turn == mine) {
-                val n = t.write(pcm, i, min(rate / 10, pcm.size - i))
-                if (n <= 0) return false
+                // Without waiting, so that a sound system that accepts data but never plays it is noticed.
+                val n = t.write(pcm, i, min(rate / 10, pcm.size - i), AudioTrack.WRITE_NON_BLOCKING)
+                if (n < 0) return false
                 i += n
+                if (t.playbackHeadPosition == 0 && System.nanoTime() - began > 2_000_000_000) return false
+                if (n == 0) Thread.sleep(20)
             }
             if (turn == mine) { t.stop(); Thread.sleep(400) } else { t.pause(); t.flush() }
             return true

@@ -6,7 +6,8 @@
 |---|---|---|
 | ☐ | Finish the setup | Your car, name and colours appear on the home screen |
 | ☐ | **Music** (most important): play, pause, next, previous, five times each | Every press works within about 3 seconds. Title and artist are right |
-| ☐ | Headlights on, then off, in daytime | Night colours, then day colours, within about 3 seconds |
+| ☐ | Headlights on, then off, in daytime | The screen dims and shows night colours, then day colours, within about 3 seconds |
+| ☐ | Steady 60 and 80 km/h, read by a passenger | Note Raah's speed and the car's speed. Then choose the match in Raah settings > Speed |
 | ☐ | Open Radio, BT Music and Open Headunit from Raah | Each opens, and the Home button brings you back |
 | ☐ | Raah settings > Home screen > Make Raah the home screen | The Home button opens Raah |
 | ☐ | Foot on the brake, select reverse, also during the welcome | The camera appears as before |
@@ -18,4 +19,4 @@
 
 **If something goes wrong:** Raah settings > Home screen > **Put the original home screen back**. Your original home is also always at the top of All apps. If Raah crashes, it steps aside by itself. As a last resort, uninstall Raah in Android settings > Apps.
 
-**Send back:** what failed, your times, and a photo of anything that looks wrong.
+**Send back:** a photo of Raah settings > Car log, what failed, your times, and a photo of anything that looks wrong.

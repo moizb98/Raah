@@ -39,12 +39,14 @@ unexpected_crashes() {
 expect() { if grep -qE "$2" <<< "$3"; then pass "$1"; else fail "$1"; fi; }
 wait_boot() { adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 1; done; }
 prefs() { adb shell run-as $PKG cat /data/data/$PKG/shared_prefs/raah.xml 2>/dev/null; }
+journal() { adb shell run-as $PKG cat /data/data/$PKG/files/journal.txt 2>/dev/null; }
 front() { adb shell dumpsys activity activities | grep -m1 mResumedActivity; }
 home_now() { adb shell cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN | tail -1 | tr -d '\r'; }
 same_home() { if [ "$(home_now)" = "$HOME_BEFORE" ]; then pass "$1"; else fail "$1, home is $(home_now)"; fi; }
 key_off_on() { adb shell input keyevent 223; sleep 3; adb shell input keyevent 224; adb shell wm dismiss-keyguard; }
 # Waits up to $3 seconds until $2 is in front.
-wait_front() { local i; for i in $(seq 1 "$3"); do if front | grep -qE "$2"; then pass "$1"; return; fi; sleep 0.5; done; fail "$1, in front: $(front)"; }
+wait_journal() { adb shell run-as $PKG cat /data/data/$PKG/files/journal.txt 2>/dev/null; }
+front() { local i; for i in $(seq 1 "$3"); do if front | grep -qE "$2"; then pass "$1"; return; fi; sleep 0.5; done; fail "$1, in front: $(front)"; }
 
 adb root >/dev/null 2>&1; sleep 2; adb wait-for-device
 adb shell wm density 160; adb shell settings put system accelerometer_rotation 0
@@ -101,7 +103,11 @@ adb shell cmd package set-home-activity $PKG/.HomeAlias >/dev/null; adb shell in
 if home_now | grep -q "$PKG"; then pass "Raah can be the home screen"; else fail "home is $(home_now)"; fi
 
 key_off_on; wait_front "waking plays the welcome" WelcomeActivity 12; shot 08-welcome
-sleep 6; wait_front "the welcome closes by itself" 'Home(Activity|Alias)' 4
+sleep 6; expect "the car log notes the welcome and its sound" "Welcome sound played" "$(journal)"
+wait_front "the welcome closes by itself" 'Home(Activity|Alias)' 4
+# Many units close apps while they sleep. The welcome must still come.
+adb shell input keyevent 223; sleep 3; adb shell "kill -9 \$(pidof $PKG)"; sleep 2; adb shell input keyevent 224; adb shell wm dismiss-keyguard
+wait_front "the welcome plays even if the unit closed Raah in its sleep" WelcomeActivity 24; sleep 6
 adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 3
 key_off_on; wait_front "the welcome also plays over another app" WelcomeActivity 12
 sleep 6; wait_front "then that app is back" com.android.settings 4
@@ -118,6 +124,7 @@ expect "an app can be chosen to open by itself" 'autostart">headunit' "$(prefs)"
 adb shell input keyevent 3; sleep 2; key_off_on; sleep 6; wait_front "the chosen app opens after the welcome" com.android.settings 10
 adb shell input keyevent 3; sleep 2; tap "Raah settings"; tap "Welcome"; tap "Stay on Raah"
 
+note "Car log: $(journal | tail -22 | sed -E 's/^.{16}//' | tr '\n' '~')"
 MEM=$(adb shell dumpsys meminfo $PKG | grep -m1 -E "TOTAL" | grep -oE '[0-9]+' | head -1)
 note "Memory in use ${MEM} KB (limit 150000)"
 if [ "${MEM:-999999}" -lt 150000 ]; then pass "memory under 150 MB"; else fail "memory under 150 MB"; fi

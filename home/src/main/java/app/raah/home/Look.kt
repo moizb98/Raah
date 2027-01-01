@@ -11,6 +11,7 @@ import android.provider.Settings
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
+import android.view.WindowManager
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
@@ -62,6 +63,19 @@ data class Look(val night: Boolean, val accent: Int) {
             val usual = Store.int(c, "brightness.usual", 0)
             if (now > usual) Store.put(c, "brightness.usual" to now.toString())
             return headlightsOn(now, maxOf(now, usual))
+        }
+
+        /** The level this unit itself uses with the headlights on, measured in the car: 76 of 255. */
+        private const val NIGHT_LEVEL = 76
+
+        /**
+         * Dims Raah's own screen at night if the unit has not done so. It only ever makes the screen darker, and
+         * only while Raah is in front: other apps and the unit's setting are not touched.
+         */
+        fun dim(a: Activity, night: Boolean) {
+            val want = if (night && Store.dimAtNight(a) && brightness(a) > NIGHT_LEVEL) NIGHT_LEVEL / 255f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            val p = a.window.attributes
+            if (p.screenBrightness != want) { p.screenBrightness = want; a.window.attributes = p }
         }
 
         fun now(c: Context): Look {

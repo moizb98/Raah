@@ -48,5 +48,9 @@ object Store {
 
     fun trip(c: Context) = Trip(get(c, "trip.m")?.toDoubleOrNull() ?: 0.0, get(c, "trip.s")?.toDoubleOrNull() ?: 0.0)
     fun saveTrip(c: Context, t: Trip) = put(c, "trip.m" to t.metres.toString(), "trip.s" to t.seconds.toString())
-    fun lastAlive(c: Context) = get(c, "alive")?.toLongOrNull() ?: 0L
+    fun mark(c: Context) = Mark.decode(get(c, "mark"))
+    fun speedMatch(c: Context) = int(c, "speed.match", 0).coerceIn(-10, 15)
+    /** Seconds to wait before the welcome sound. Some units stay silent for a moment after the key. */
+    fun soundDelay(c: Context) = int(c, "sound.delay", 0).coerceIn(0, 10)
+    fun dimAtNight(c: Context) = on(c, "night.dim", true)
 }

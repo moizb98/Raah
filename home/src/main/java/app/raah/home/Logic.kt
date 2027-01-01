@@ -109,6 +109,39 @@ fun offMinutes(alive: Long, now: Long): Long? = if (alive <= 0 || now < alive) n
 /** Unknown counts as long enough: a missed welcome is worse than an extra one. */
 fun welcomeDue(enabled: Boolean, afterMinutes: Int, off: Long?): Boolean = enabled && (off == null || off >= afterMinutes)
 
+/** Where the unit's clocks stood when Raah last knew it was on. [elapsed] counts through sleep, [awake] does not. */
+data class Mark(val boot: String, val wall: Long, val elapsed: Long, val awake: Long, val screenOff: Boolean) {
+    fun encode() = listOf(boot, wall, elapsed, awake, if (screenOff) 1 else 0).joinToString(",")
+
+    companion object {
+        fun decode(s: String?): Mark? {
+            val p = s?.split(",") ?: return null
+            if (p.size != 5) return null
+            return Mark(p[0], p[1].toLongOrNull() ?: return null, p[2].toLongOrNull() ?: return null, p[3].toLongOrNull() ?: return null, p[4] == "1")
+        }
+    }
+}
+
+/**
+ * Was the car off since [last], within the same start of the unit? Either the screen had gone off, or the unit
+ * slept for over a minute. Read from storage, because units often close apps while they sleep and Raah then
+ * starts again without having seen the key. Merely being closed and reopened while driving is not a stop.
+ */
+fun carWasOff(last: Mark?, boot: String, elapsed: Long, awake: Long): Boolean {
+    if (last == null || last.boot != boot) return false
+    return last.screenOff || (elapsed - last.elapsed) - (awake - last.awake) > 60_000
+}
+
+/** Minutes off. Within one start the unit's own counter is used, because its clock can jump. */
+fun minutesOff(last: Mark?, boot: String, wall: Long, elapsed: Long): Long? = when {
+    last == null -> null
+    last.boot == boot -> ((elapsed - last.elapsed) / 60_000).coerceAtLeast(0)
+    else -> offMinutes(last.wall, wall)
+}
+
+/** GPS speed is the true speed. Many speedometers show more, so the owner can add a percentage to match theirs. */
+fun matched(kmh: Int, percent: Int): Int = (kmh * (100 + percent) / 100.0).roundToInt()
+
 /** A new trip begins after two hours off, so a fuel stop does not split a drive. An unknown time keeps the trip. */
 fun newTripDue(off: Long?): Boolean = off != null && off >= 120
 

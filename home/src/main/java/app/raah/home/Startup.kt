@@ -7,54 +7,66 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 
 /** Decides what happens when the key is turned: after a full start, and after waking from sleep. */
 object Starter {
-    private var asleep = false
-
     private fun boot(c: Context) = Settings.Global.getInt(c.contentResolver, Settings.Global.BOOT_COUNT, -1).toString()
     private fun handled(c: Context) = Store.get(c, "boot.handled") == boot(c)
 
-    /** Notes that the unit is on. Waits until this start was handled, because that needs the older time. */
+    private fun mark(c: Context, screenOff: Boolean) = Store.put(
+        c, "mark" to Mark(boot(c), System.currentTimeMillis(), SystemClock.elapsedRealtime(), SystemClock.uptimeMillis(), screenOff).encode(),
+    )
+
+    /** Notes that the unit is on. First looks whether it slept, which also works if Raah was closed meanwhile. */
     fun alive(c: Context) {
-        if (handled(c)) Store.put(c, "alive" to System.currentTimeMillis().toString())
+        if (!handled(c)) return
+        // With the screen dark the key is still off, whatever woke the unit for a moment.
+        if (!c.getSystemService(PowerManager::class.java).isInteractive) return
+        val last = Store.mark(c)
+        val off = carWasOff(last, boot(c), SystemClock.elapsedRealtime(), SystemClock.uptimeMillis())
+        val minutes = minutesOff(last, boot(c), System.currentTimeMillis(), SystemClock.elapsedRealtime())
+        mark(c, false)
+        if (off) {
+            Journal.add(c, "Key on again after about ${minutes ?: "?"} min" + if (last?.screenOff == true) "" else " (slept without a screen-off message)")
+            begin(c, minutes, HomeChoice.isDefault(c), false)
+        }
     }
 
     fun setupFinished(c: Context) {
         Store.put(c, "boot.handled" to boot(c))
-        alive(c)
+        mark(c, false)
     }
 
-    /** Called whenever the home screen appears. Does something only the first time after a full start. */
+    /** Called whenever the home screen appears. After a full start it greets; otherwise it checks for a missed wake. */
     fun homeShown(c: Context) {
-        if (!Store.setupDone(c) || handled(c)) return
-        val off = offMinutes(Store.lastAlive(c), System.currentTimeMillis())
+        if (!Store.setupDone(c)) return
+        if (handled(c)) return alive(c)
+        val off = minutesOff(Store.mark(c), boot(c), System.currentTimeMillis(), SystemClock.elapsedRealtime())
         Store.put(c, "boot.handled" to boot(c))
-        alive(c)
+        mark(c, false)
+        Journal.add(c, "Full start, off for about ${off ?: "?"} min")
         // Opened by hand long after the start: this is not the key being turned.
         val fresh = HomeChoice.isDefault(c) || SystemClock.elapsedRealtime() < 180_000
         begin(c, off, fresh, fresh)
     }
 
-    fun slept() { asleep = true }
-
-    fun woke(c: Context) {
-        if (!asleep) return
-        asleep = false
-        val off = offMinutes(Store.lastAlive(c), System.currentTimeMillis())
-        alive(c)
-        // After a short stop without a welcome, the app that was open simply stays open.
-        begin(c, off, HomeChoice.isDefault(c), false)
+    fun slept(c: Context) {
+        Journal.add(c, "Screen off")
+        if (handled(c)) mark(c, true)
     }
 
     private fun begin(c: Context, off: Long?, greet: Boolean, openAlways: Boolean) {
         if (newTripDue(off)) Drive.newTrip(c)
-        if (!greet) return
+        if (!greet) return Journal.add(c, "No welcome: Raah is not the home screen")
         if (welcomeDue(Store.welcome(c), Store.welcomeAfter(c), off)) WelcomeActivity.play(c)
-        else if (openAlways || !Store.welcome(c)) Apps.autoStart(c)
+        else {
+            Journal.add(c, if (Store.welcome(c)) "No welcome: off for less than ${Store.welcomeAfter(c)} min" else "No welcome: switched off")
+            if (openAlways || !Store.welcome(c)) Apps.autoStart(c)
+        }
     }
 }
 
@@ -135,6 +147,7 @@ object Guard {
         if (!HomeChoice.offered(c)) return
         Store.put(c, "guard.message" to why)
         HomeChoice.offer(c, false)
+        Journal.add(c, "Raah stepped aside: $why")
         Log.w("Raah", "Stepped aside as home app: $why")
     }
 }

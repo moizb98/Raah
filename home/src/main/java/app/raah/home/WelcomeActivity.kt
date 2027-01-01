@@ -53,7 +53,11 @@ class WelcomeActivity : Activity(), Choreographer.FrameCallback {
         began = SystemClock.uptimeMillis()
         handler.postDelayed({ end() }, LENGTH + 400L)
         Choreographer.getInstance().postFrameCallback(this)
-        if (savedInstanceState == null) Sound.play(this)
+        if (savedInstanceState == null) {
+            val preview = intent.getBooleanExtra(PREVIEW, false)
+            if (!preview) Journal.add(this, "Welcome shown")
+            Sound.play(this, if (preview) 0 else Store.soundDelay(this))
+        }
     }
 
     override fun doFrame(now: Long) {
@@ -99,6 +103,6 @@ class WelcomeActivity : Activity(), Choreographer.FrameCallback {
     companion object {
         const val LENGTH = 3600
         const val PREVIEW = "preview"
-        fun play(c: Context) { Apps.tryStart(c, Intent(c, WelcomeActivity::class.java)) }
+        fun play(c: Context) { if (!Apps.tryStart(c, Intent(c, WelcomeActivity::class.java))) Journal.add(c, "Welcome could not open") }
     }
 }

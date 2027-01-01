@@ -29,7 +29,7 @@ class SetupActivity : Activity() {
     private var page = 0
     private var first = false
 
-    private val pages = listOf("Your name", "Your car", "Theme", "Welcome", "Your apps", "Permissions", "Home screen")
+    private val pages get() = listOf("Your name", "Your car", "Theme", "Welcome", "Your apps", "Permissions", "Home screen") + if (first) emptyList() else listOf("Speed", "Car log")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -69,6 +69,7 @@ class SetupActivity : Activity() {
 
     private fun show() {
         ui = Ui(this, Look.now(this))
+        Look.dim(this, ui.look.night)
         window.statusBarColor = ui.look.back
         window.navigationBarColor = ui.look.back
         val narrow = resources.configuration.screenWidthDp < 800
@@ -82,7 +83,8 @@ class SetupActivity : Activity() {
         val content = ui.column().apply { setPadding(0, 0, 0, ui.dp(16)) }
         when (page) {
             NAME -> namePage(content); CAR -> carPage(content); THEME -> themePage(content); WELCOME -> welcomePage(content)
-            APPS -> appsPage(content); PERMISSIONS -> permissionsPage(content); else -> homePage(content)
+            APPS -> appsPage(content); PERMISSIONS -> permissionsPage(content); HOME -> homePage(content)
+            SPEED -> speedPage(content); else -> logPage(content)
         }
         val foot = ui.line().apply {
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
@@ -195,6 +197,8 @@ class SetupActivity : Activity() {
         choices(listOf("AUTO" to "Automatic", "DAY" to "Always day", "NIGHT" to "Always night"), Store.nightMode(a).name, 3) { Store.put(a, "night" to it) }
         head("Headlights", "In automatic, also use the night colours when your headlights dim the screen.")
         switch("Follow headlights", "night.headlights", true)
+        head("Dim at night", "Darkens Raah's own screens after sunset or with the headlights, if the unit has not dimmed already.")
+        switch("Dim at night", "night.dim", true)
         head("Lite mode", "Keeps movement to a minimum, for the smoothest screen.")
         switch("Lite mode", "lite", true)
     }
@@ -217,6 +221,10 @@ class SetupActivity : Activity() {
             if (now == "own") addView(ui.text("Tap My sound again to choose another one.", 18f, ui.look.soft))
             addView(ui.grid(listOf(ui.button("Hear the sound") { Sound.play(a) }, ui.button("Show the welcome now") { startActivity(Intent(a, WelcomeActivity::class.java).putExtra(WelcomeActivity.PREVIEW, true)) }), 2))
         }
+        if (Store.welcome(a) && Store.sound(a) != "off") {
+            head("Start of the sound", "If you miss the sound after a long stop, let it start a little later.")
+            choices(listOf("0" to "Right away", "3" to "3 seconds later", "6" to "6 seconds later"), Store.soundDelay(a).toString(), 3) { Store.put(a, "sound.delay" to it) }
+        }
         head("Then open an app", "Raah can open an app by itself once the car has started.")
         choices(listOf("off" to "Stay on Raah", Apps.MUSIC to (Apps.role(a, Apps.MUSIC)?.label ?: "Music app"), Apps.HEADUNIT to (Apps.role(a, Apps.HEADUNIT)?.label ?: "Map app")), Store.autoStart(a), 3) { Store.put(a, "autostart" to it) }
     }
@@ -230,7 +238,8 @@ class SetupActivity : Activity() {
             addView(ui.button(now?.let { "${it.label}  (change)" } ?: "Choose an app", now != null) { choose(title, all) { Store.put(a, "app.$key" to it.id) } }, LinearLayout.LayoutParams(ui.dp(420), WRAP_CONTENT))
         }
         role("Bluetooth music app", "Opens when you tap the song.", Apps.MUSIC)
-        role("Map app", "Opens from Directions. Open Headunit shows Google Maps from your phone.", Apps.HEADUNIT)
+        role("Directions", "The navigation app that opens when you tap Directions.", Apps.NAVIGATION)
+        role("Android Auto app", "Has its own button, and can open by itself after the welcome.", Apps.HEADUNIT)
         head("Buttons at the bottom", "Choose up to ${Apps.SHORTCUTS}.")
         val chosen = Apps.shortcuts(a)
         addView(ui.grid(all.map { x ->
@@ -279,6 +288,22 @@ class SetupActivity : Activity() {
             show()
         }, LinearLayout.LayoutParams(ui.dp(420), WRAP_CONTENT).apply { topMargin = ui.dp(12) })
         if (first) addView(ui.text("You can skip this and try Raah as a normal app first.", 18f, ui.look.soft).apply { setPadding(0, ui.dp(16), 0, 0) })
+    }
+
+    private fun speedPage(c: LinearLayout) = with(c) {
+        val a = this@SetupActivity
+        head("Match your speedometer", "GPS measures your true speed. Most cars show a little more than that. Compare both at a steady speed, with a passenger reading, then choose what fits. Distance and trip stay as GPS measures them.")
+        choices(listOf(-5, 0, 3, 5, 8, 10, 12, 15).map { it.toString() to if (it == 0) "GPS only" else "${if (it > 0) "+" else ""}$it%" }, Store.speedMatch(a).toString(), 4) { Store.put(a, "speed.match" to it) }
+        val m = Store.speedMatch(a)
+        if (m != 0) addView(ui.text("A GPS speed of 80 is shown as ${matched(80, m)}. The home screen always says that the speed is adjusted.", 18f, ui.look.soft))
+    }
+
+    private fun logPage(c: LinearLayout) = with(c) {
+        val a = this@SetupActivity
+        head("Car log", "What the unit did, newest first. If something goes wrong, photograph this page. It has no positions, speeds or songs.")
+        addView(ui.text("Unit brightness now: ${Look.brightness(a)}, brightest seen: ${Store.int(a, "brightness.usual", 0)}", 18f).apply { setPadding(0, 0, 0, ui.dp(8)) })
+        val lines = Journal.read(a)
+        addView(ui.text(if (lines.isEmpty()) "Nothing noted yet." else lines.joinToString("\n"), 17f))
     }
 
     // ------------------------------------------------------------ actions
@@ -349,5 +374,7 @@ class SetupActivity : Activity() {
         const val APPS = 4
         const val PERMISSIONS = 5
         const val HOME = 6
+        const val SPEED = 7
+        const val LOG = 8
     }
 }

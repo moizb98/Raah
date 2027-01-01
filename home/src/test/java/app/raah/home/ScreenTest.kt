@@ -110,7 +110,7 @@ class ScreenTest {
         music(); drive()
         val a = home(); shot(a, "home-night"); check(a, "home")
         val t = texts(a)
-        assertTrue(t.toString(), "55" in t); assertTrue("Anuv Jain" in t); assertTrue("Heading NE. Opens Open Headunit" in t)
+        assertTrue(t.toString(), "55" in t); assertTrue("Anuv Jain" in t); assertTrue("Heading NE. Opens Maps" in t)
         assertTrue(all(a.window.decorView).any { it.contentDescription == "Pause" })
     }
 
@@ -154,7 +154,8 @@ class ScreenTest {
     }
 
     @Test fun `every settings page`() {
-        for (p in 0..6) {
+        Journal.add(c, "Screen off"); Journal.add(c, "Key on again after about 190 min")
+        for (p in 0..8) {
             val a = Robolectric.buildActivity(SetupActivity::class.java, Intent().putExtra(SetupActivity.PAGE, p)).setup().get()
             shot(a, "settings-$p"); check(a, "settings $p")
         }
@@ -196,7 +197,11 @@ class ScreenTest {
         Settings.Global.putInt(c.contentResolver, Settings.Global.BOOT_COUNT, 7)
         Starter.homeShown(c); assertTrue("greets after a full start", started())
         Starter.homeShown(c); assertFalse("but only once", started())
-        Starter.woke(c); assertFalse("the screen was never off", started())
+        Starter.alive(c); assertFalse("the screen was never off", started())
+        Starter.slept(c); Starter.alive(c); assertTrue("greets after the key was off", started())
+        Starter.alive(c); assertFalse(started())
+        Store.put(c, "welcome.after" to "60"); Starter.slept(c); Starter.alive(c); assertFalse("off for less than an hour", started())
+        assertTrue(Journal.read(c).first().contains("less than 60 min"))
     }
 
     @Test fun `the trip grows while driving and is saved`() {
@@ -215,6 +220,17 @@ class ScreenTest {
         Drive.saveSometimes(c)
         assertEquals(Drive.trip, Store.trip(c))
         Drive.newTrip(c)
+    }
+
+    @Test fun `Raah dims itself at night only when the unit has not`() {
+        fun level(unit: Int, night: String, dim: String = "1"): Float {
+            Settings.System.putInt(c.contentResolver, Settings.System.SCREEN_BRIGHTNESS, unit)
+            Store.put(c, "night" to night, "night.dim" to dim)
+            return home().window.attributes.screenBrightness
+        }
+        assertEquals(76 / 255f, level(255, "NIGHT"), 0.001f)
+        assertEquals("already dimmed by the unit", -1f, level(60, "NIGHT"), 0f)
+        assertEquals(-1f, level(255, "DAY"), 0f); assertEquals(-1f, level(255, "NIGHT", "0"), 0f)
     }
 
     @Test fun `three unfinished starts hand the home screen back`() {

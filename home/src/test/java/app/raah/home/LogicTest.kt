@@ -87,4 +87,19 @@ class LogicTest {
         }
         assertTrue(Accent.values().size >= 5)
     }
+
+    @Test fun `a stop is recognised even if the unit closed Raah while it slept`() {
+        val min = 60_000L
+        val on = Mark("7", 1_000 * min, 100 * min, 50 * min, false)
+        assertEquals(on, Mark.decode(on.encode())); assertNull(Mark.decode(null)); assertNull(Mark.decode("7,x,1,1,0"))
+        assertTrue("slept for 3 hours", carWasOff(on, "7", 281 * min, 51 * min))
+        assertFalse("closed for 20 minutes while driving", carWasOff(on, "7", 120 * min, 70 * min))
+        assertTrue("screen went off, unit stayed awake", carWasOff(on.copy(screenOff = true), "7", 101 * min, 51 * min))
+        assertFalse("a full start is handled elsewhere", carWasOff(on.copy(screenOff = true), "8", 1, 1)); assertFalse(carWasOff(null, "7", 1, 1))
+        assertEquals(180L, minutesOff(on, "7", 0, 280 * min)); assertEquals(30L, minutesOff(on, "8", 1_030 * min, 5)); assertNull(minutesOff(on, "8", 5, 5)); assertNull(minutesOff(null, "8", 5, 5))
+    }
+
+    @Test fun `speed can be matched to the speedometer`() {
+        assertEquals(80, matched(80, 0)); assertEquals(86, matched(80, 8)); assertEquals(0, matched(0, 15)); assertEquals(76, matched(80, -5))
+    }
 }

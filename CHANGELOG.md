@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.15 and later - after the first drive
+
+- Welcome: still comes when the unit closed Raah while it slept. If the sound system does not start, Raah tries again, and the sound can start 3 or 6 seconds later.
+- Dim at night: Raah darkens its own screens after sunset or with the headlights if the unit has not.
+- Directions has its own app setting and no longer opens Open Headunit, which keeps its own button.
+- Speed can be matched to the car's speedometer. The home screen then says that it is adjusted.
+- Car log: a page that shows what happened with the key, the brightness and the welcome.
+
 ## 0.2 - Phase 1: Raah, the home screen
 
 - New app, "Raah", separate from Raah Test. It can be installed next to it.

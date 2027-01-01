@@ -12,6 +12,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.database.ContentObserver
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -20,6 +21,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import android.util.Log
 
 /** Live GPS values and the trip. The position stays in memory and is never saved, shown or logged. */
@@ -124,16 +126,26 @@ class DriveService : Service() {
             when (i.action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     handler.removeCallbacks(beat)
-                    Starter.alive(c)
                     Drive.pause(c)
-                    Starter.slept()
+                    Starter.slept(c)
                 }
                 Intent.ACTION_SCREEN_ON -> {
-                    Starter.woke(c)
+                    Journal.add(c, "Screen on")
                     handler.removeCallbacks(beat)
                     handler.post(beat)
                 }
             }
+        }
+    }
+
+    /** Shows in the car log whether the headlights really change the unit's brightness. */
+    private var bright = -1
+    private val brightness = object : ContentObserver(handler) {
+        override fun onChange(self: Boolean) {
+            val now = Look.brightness(this@DriveService)
+            if (now == bright) return
+            Journal.add(this@DriveService, "Unit brightness $bright to $now")
+            bright = now
         }
     }
 
@@ -152,6 +164,9 @@ class DriveService : Service() {
                 .setContentIntent(open).build(),
         )
         registerReceiver(key, IntentFilter().apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON) })
+        bright = Look.brightness(this)
+        contentResolver.registerContentObserver(Settings.System.getUriFor(Settings.System.SCREEN_BRIGHTNESS), false, brightness)
+        Journal.add(this, "Raah's background part started, unit brightness $bright")
         beat.run()
     }
 
@@ -160,6 +175,7 @@ class DriveService : Service() {
     override fun onDestroy() {
         handler.removeCallbacks(beat)
         unregisterReceiver(key)
+        contentResolver.unregisterContentObserver(brightness)
         Drive.pause(this)
         super.onDestroy()
     }

@@ -16,6 +16,7 @@ class AppsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val ui = Ui(this, Look.now(this))
+        Look.dim(this, ui.look.night)
         window.statusBarColor = ui.look.back
         window.navigationBarColor = ui.look.back
         val wide = resources.configuration.screenWidthDp

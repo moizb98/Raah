@@ -12,6 +12,8 @@ data class AppEntry(val label: String, val pkg: String, val activity: String) {
 object Apps {
     const val MUSIC = "music"
     const val HEADUNIT = "headunit"
+    /** The app behind Directions. Open Headunit is not it: Android Auto takes over the whole screen by itself. */
+    const val NAVIGATION = "navigation"
     const val SHORTCUTS = 5
 
     @Volatile private var cache: List<AppEntry> = emptyList()
@@ -38,6 +40,7 @@ object Apps {
     private val KNOWN = mapOf(
         MUSIC to listOf("com.autochips.bluetooth"),
         HEADUNIT to listOf("com.andrerinas.headunitrevived"),
+        NAVIGATION to listOf("com.google.android.apps.maps"),
     )
 
     fun role(c: Context, role: String): AppEntry? {

@@ -104,6 +104,7 @@ class HomeActivity : Activity() {
 
     private fun rebuildIfChanged() {
         val look = Look.now(this)
+        Look.dim(this, look.night)
         val cfg = resources.configuration
         val key = "$look ${cfg.screenWidthDp}x${cfg.screenHeightDp}"
         if (key == builtFor) return
@@ -228,7 +229,7 @@ class HomeActivity : Activity() {
             addView(heading)
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         setOnClickListener {
-            val a = Apps.role(this@HomeActivity, Apps.HEADUNIT)
+            val a = Apps.role(this@HomeActivity, Apps.NAVIGATION)
             if (a == null) settings(SetupActivity.APPS) else open(a)
         }
     }
@@ -259,9 +260,10 @@ class HomeActivity : Activity() {
         set(hello, "${greeting(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))}, ${Store.name(this)}")
 
         val v = Drive.speed()
-        set(speed, v?.toString() ?: "–")
+        val match = Store.speedMatch(this)
+        set(speed, v?.let { matched(it, match).toString() } ?: "–")
         set(speedNote, when {
-            v != null -> "GPS speed"
+            v != null -> if (match == 0) "GPS speed" else "GPS speed, ${if (match > 0) "+" else ""}$match%"
             !Drive.allowed(this) -> "Tap to allow location"
             !Drive.hasGps(this) -> "GPS not available"
             !Drive.isOn(this) -> "Location is switched off"
@@ -273,7 +275,7 @@ class HomeActivity : Activity() {
         val h = Drive.heading()
         needle.angle = h ?: 0f
         needle.alpha = if (h == null) 0.45f else 1f
-        val unit = Apps.role(this, Apps.HEADUNIT)
+        val unit = Apps.role(this, Apps.NAVIGATION)
         set(heading, (if (h != null) "Heading ${compass(h)}. " else "") + if (unit == null) "Tap to choose your map app" else "Opens ${unit.label}")
 
         refreshMusic()
