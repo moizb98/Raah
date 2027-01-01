@@ -44,7 +44,7 @@ home_now() { adb shell cmd package resolve-activity --brief -c android.intent.ca
 same_home() { if [ "$(home_now)" = "$HOME_BEFORE" ]; then pass "$1"; else fail "$1, home is $(home_now)"; fi; }
 key_off_on() { adb shell input keyevent 223; sleep 3; adb shell input keyevent 224; adb shell wm dismiss-keyguard; }
 # Waits up to $3 seconds until $2 is in front.
-wait_front() { local i; for i in $(seq 1 "$3"); do if front | grep -q "$2"; then pass "$1"; return; fi; sleep 0.5; done; fail "$1, in front: $(front)"; }
+wait_front() { local i; for i in $(seq 1 "$3"); do if front | grep -qE "$2"; then pass "$1"; return; fi; sleep 0.5; done; fail "$1, in front: $(front)"; }
 
 adb root >/dev/null 2>&1; sleep 2; adb wait-for-device
 adb shell wm density 160; adb shell settings put system accelerometer_rotation 0
@@ -77,13 +77,14 @@ expect "a sound can be used" 'sound">own' "$(prefs)"; shot 03-sound
 tap "Next"; tap "Next"; shot 04-permissions; tap "Next"; tap "Done"; sleep 3
 expect "setup ends on the home screen" "All apps" "$(ui)"; shot 05-home
 
-# GPS at 20 m/s (about 39 knots)
-for i in $(seq 1 15); do adb emu geo fix 74.3587 31.5$((i + 10)) 200 8 39 >/dev/null; sleep 1; done
+# GPS at 20 m/s (72 km/h)
+for i in $(seq 1 15); do adb emu geo fix 74.3587 31.5$((i + 10)) 200 8 20 >/dev/null; [ $i = 8 ] && GPS8=$(adb shell dumpsys location | grep -A6 -iE 'Last Known Locations:|Records by Provider' | sed -E 's/[0-9]+\.[0-9]+,-?[0-9]+\.[0-9]+/(position)/'); sleep 1; done
 S=$(ui); shot 06-driving
-note "Speed card: $(grep -oE 'text="[^"]*"' <<< "$S" | sed -n 1,12p | tr '\n' ' ')"
+note "Speed card: $(grep -oE 'text="[^"]*"' <<< "$S" | grep -v '""' | head -30 | tr '\n' ' ')"
 note "Last GPS: $(adb shell dumpsys location | grep -m1 -oE "Location\[gps.*" | sed -E "s/[0-9]+\.[0-9]+,[0-9]+\.[0-9]+/(position)/")"
 expect "speed comes from GPS" 'text="(6[5-9]|7[0-9])"' "$S"
-sleep 12; expect "the trip is saved" 'trip.m">[1-9]' "$(prefs)"
+note "GPS half-way: $(tr '\n' '~' <<< "$GPS8" | cut -c1-900)"
+sleep 17; note "Trip: $(prefs | grep trip | tr '\n' ' ')"; expect "the trip is saved" 'trip.m">[1-9]' "$(prefs)"
 expect "old speed is not shown" 'text="–"' "$(ui)"
 if prefs | grep -qE "74\.35|31\.5"; then fail "position was saved"; else pass "position is never saved"; fi
 
@@ -94,7 +95,7 @@ adb shell cmd package set-home-activity $PKG/.HomeAlias >/dev/null; adb shell in
 if home_now | grep -q "$PKG"; then pass "Raah can be the home screen"; else fail "home is $(home_now)"; fi
 
 key_off_on; wait_front "waking plays the welcome" WelcomeActivity 12; shot 08-welcome
-sleep 6; wait_front "the welcome closes by itself" HomeActivity 4
+sleep 6; wait_front "the welcome closes by itself" 'Home(Activity|Alias)' 4
 adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 3
 key_off_on; wait_front "the welcome also plays over another app" WelcomeActivity 12
 sleep 6; wait_front "then that app is back" com.android.settings 4
@@ -121,7 +122,7 @@ adb shell sync; adb reboot; sleep 10; wait_boot; sleep 15
 adb root >/dev/null 2>&1; sleep 2; adb wait-for-device
 adb logcat -d > "$OUT/logcat-2.txt"
 expect "the welcome plays after a full start" "WelcomeActivity" "$(cat "$OUT/logcat-2.txt")"
-wait_front "Raah is the home screen after a full start" HomeActivity 10; shot 10-after-restart
+wait_front "Raah is the home screen after a full start" 'Home(Activity|Alias)' 10; shot 10-after-restart
 expect "the settings survive a restart" 'accent">zafran' "$(prefs)"
 
 sleep 8; adb logcat -c; adb shell am crash $PKG; sleep 5

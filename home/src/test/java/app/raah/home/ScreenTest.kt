@@ -199,6 +199,19 @@ class ScreenTest {
         Starter.woke(c); assertFalse("the screen was never off", started())
     }
 
+    @Test fun `the trip grows while driving and is saved`() {
+        Drive.newTrip(c)
+        for (i in 0..60) {
+            SystemClock.sleep(1000)
+            Drive.onLocationChanged(Location("gps").apply { speed = 39f; accuracy = 20f; elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos() })
+        }
+        assertEquals(2340.0, Drive.trip.metres, 1.0)
+        assertTrue("2.3 km" in texts(home()))
+        Drive.saveSometimes(c)
+        assertEquals(Drive.trip, Store.trip(c))
+        Drive.newTrip(c)
+    }
+
     @Test fun `three unfinished starts hand the home screen back`() {
         HomeChoice.offer(c, true)
         repeat(2) { Guard.starting(c) }; assertTrue(HomeChoice.offered(c))
