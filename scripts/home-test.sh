@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Drives Raah on an emulator and checks the results. Needs one running emulator or device.
 set -uo pipefail
+# A mistyped or missing step must fail the run, not be skipped quietly.
+command_not_found_handle() { fail "test step missing: $1"; return 127; }
 PKG=app.raah.home
 OUT=home-results
 mkdir -p "$OUT"
@@ -45,8 +47,7 @@ home_now() { adb shell cmd package resolve-activity --brief -c android.intent.ca
 same_home() { if [ "$(home_now)" = "$HOME_BEFORE" ]; then pass "$1"; else fail "$1, home is $(home_now)"; fi; }
 key_off_on() { adb shell input keyevent 223; sleep 3; adb shell input keyevent 224; adb shell wm dismiss-keyguard; }
 # Waits up to $3 seconds until $2 is in front.
-wait_journal() { adb shell run-as $PKG cat /data/data/$PKG/files/journal.txt 2>/dev/null; }
-front() { local i; for i in $(seq 1 "$3"); do if front | grep -qE "$2"; then pass "$1"; return; fi; sleep 0.5; done; fail "$1, in front: $(front)"; }
+wait_front() { local i; for i in $(seq 1 "$3"); do if front | grep -qE "$2"; then pass "$1"; return; fi; sleep 0.5; done; fail "$1, in front: $(front)"; }
 
 adb root >/dev/null 2>&1; sleep 2; adb wait-for-device
 adb shell wm density 160; adb shell settings put system accelerometer_rotation 0
