@@ -87,9 +87,11 @@ note "App received: $(adb logcat -d -s RaahGps | tail -25 | sed "s/.*RaahGps: //
 note "GPS half-way: $(tr '\n' '~' <<< "$GPS8" | cut -c1-900)"
 sleep 17; note "Trip: $(prefs | grep trip | tr '\n' ' ')"; expect "the trip is saved" 'trip.m">[1-9]' "$(prefs)"
 # This emulator repeats the last position for ever, so GPS itself is switched off to make the speed old.
-adb shell settings put secure location_mode 0; sleep 7
+# Android 9 switches GPS through this list; writing location_mode alone changes nothing there.
+adb shell settings put secure location_providers_allowed -gps; sleep 7
 S=$(ui); expect "old speed is not shown" 'text="–"' "$S"; expect "and the reason is given" "Location is switched off" "$S"
-adb shell settings put secure location_mode 3
+note "With GPS off: $(grep -oE 'text="[^"]*"' <<< "$S" | grep -v '""' | sed -n 4,7p | tr '\n' ' ') providers: $(adb shell settings get secure location_providers_allowed)"
+adb shell settings put secure location_providers_allowed +gps
 if prefs | grep -qE "74\.35|31\.5"; then fail "position was saved"; else pass "position is never saved"; fi
 
 adb shell cmd package set-home-activity $PKG/.HomeAlias >/dev/null 2>&1
