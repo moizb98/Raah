@@ -14,6 +14,9 @@
 | ☐ | Steering-wheel buttons and radio | They work as before |
 | ☐ | Key off 1 minute, then on. Time it with a watch | The welcome plays. Note the seconds to the first picture and to the sound |
 | ☐ | The same after 10 minutes, and after a night | The same. Note whether the trip started again after the night |
+| ☐ | Tap the small map on the home screen | The full map opens at the right place, and moves smoothly when you drag it with one finger and zoom with two |
+| ☐ | Search places, type a place you know, tap it, then Directions | It is in the right spot, and Google Maps (or your directions app) opens with it. Note if it gets stuck |
+| ☐ | On a drive, a passenger opens the map | The arrow follows the road, the way ahead is up, and typing is off |
 | ☐ | Your own photo and your own sound from a USB stick | The stick is listed. If not, copy the files to internal storage first |
 | ☐ | A normal drive, **without touching Raah** | Speed and trip look right. Compare the distance with the car's own trip meter |
 | ☐ | Drive, park for more than 30 minutes, start again | The trip card says "Last drive" with the right distance. Tap it for the summary |

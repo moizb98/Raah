@@ -20,15 +20,18 @@ shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
 ui() { adb shell rm -f /sdcard/ui.xml; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb exec-out cat /sdcard/ui.xml; }
 # Tap the button with this text, scrolling down until it is found.
 tap() {
-  local label="$1" b n
-  for n in $(seq 1 10); do
-    b=$(ui | grep -oE "text=\"$label\"[^>]*bounds=\"\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]\"" | head -1 | grep -oE '[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+' | tr '][' ',,' | tr -s ',')
+  local label="$1" b n page
+  for n in $(seq 1 14); do
+    page=$(ui)
+    b=$(grep -oE "text=\"$label\"[^>]*bounds=\"\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]\"" <<< "$page" | head -1 | grep -oE '[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+' | tr '][' ',,' | tr -s ',')
     if [ -n "$b" ]; then
       IFS=, read -r x1 y1 x2 y2 <<< "$b"
       # Half-scrolled buttons are skipped. The labels of the bottom row are small but never scroll.
       if [ $((y2 - y1)) -ge 40 ] || [ "$y1" -gt 610 ]; then adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2)); sleep 1; return 0; fi
     fi
-    adb shell input swipe 900 560 900 260 700
+    # Sometimes the screen cannot be read for a moment. Scrolling then would pass a button that is in view.
+    if ! grep -q "<node" <<< "$page"; then sleep 1; continue; fi
+    if [ "$n" -le 6 ]; then adb shell input swipe 900 560 900 260 700; else adb shell input swipe 900 260 900 560 300; fi
   done
   fail "button not found: $label"; return 1
 }
@@ -101,12 +104,30 @@ adb shell input keyevent 4; sleep 1; for i in 1 2; do fix 20; done; label "GPS s
 fix 0; fix 0; for v in 2 4 6 8 10 12 14 16 18 20 22 24 26 28 30; do fix $v; done; shot 05-sport
 note "Sport: $(prefs | grep sport | tr '\n' ' ')"; expect "Sport saves a best time" 'sport.best.60">[0-9]{4}' "$(prefs)"
 adb shell input keyevent 4; sleep 1; for i in 1 2 3; do fix 20; done
-sleep 17; note "Trip: $(prefs | grep trip | tr '\n' ' ')"; expect "the trip is saved" 'trip.m">[1-9]' "$(prefs)"
+# The full map. It is not open to other apps, so it is started as root.
+adb shell am start -W -n $PKG/.MapActivity >/dev/null; sleep 4; shot 06b-map
+M=$(ui); expect "the map opens with its credit" "OpenStreetMap contributors" "$M"
+if grep -q "Map not available" <<< "$M"; then fail "the map file can be read"; else pass "the map file can be read"; fi
+tap "Search places"; expect "no typing while moving" "Typing is off while moving" "$(ui)"
+tap "Petrol"; sleep 2; expect "petrol stations near the car are listed" "Petrol near you" "$(ui)"; shot 06c-petrol
+adb shell input keyevent 4; sleep 1; adb shell dumpsys gfxinfo $PKG reset >/dev/null
+for i in 1 2 3 4 5 6; do adb shell input swipe 900 300 400 500 400; done; for i in 1 2 3; do tap "–"; done; sleep 2
+note "Map drawing: $(adb shell dumpsys gfxinfo $PKG | grep -E 'Total frames|Janky|percentile' | tr '\n' ' ')"
+MAPMEM=$(adb shell dumpsys meminfo $PKG | grep -m1 -E "TOTAL" | grep -oE '[0-9]+' | head -1)
+if [ "${MAPMEM:-999999}" -lt 150000 ]; then pass "memory with the map open, ${MAPMEM} KB"; else fail "memory with the map open, ${MAPMEM} KB"; fi
+adb shell input keyevent 4; adb shell am start -W -n $PKG/.HomeActivity >/dev/null; sleep 2
+sleep 5; note "Trip: $(prefs | grep trip | tr '\n' ' ')"; expect "the trip is saved" 'trip.m">[1-9]' "$(prefs)"
 # This emulator repeats the last position for ever, so GPS itself is switched off to make the speed old.
 # Android 9 switches GPS through this list; writing location_mode alone changes nothing there.
 adb shell settings put secure location_providers_allowed -gps; sleep 7
 S=$(ui); expect "old speed is not shown" 'text="–"' "$S"; expect "and the reason is given" "Location is switched off" "$S"
 note "With GPS off: $(grep -oE 'text="[^"]*"' <<< "$S" | grep -v '""' | sed -n 4,7p | tr '\n' ' ') providers: $(adb shell settings get secure location_providers_allowed)"
+adb shell am start -W -n $PKG/.MapActivity >/dev/null; sleep 2; tap "Search places"; sleep 1
+adb shell input text "gulbarg"; sleep 3; expect "search works without internet and forgives spelling" 'text="Gulberg"' "$(ui)"; shot 06d-search
+# The name in a result is smaller than the row around it, so tap() would skip it as half-scrolled.
+B=$(ui | grep -oE 'text="Gulberg"[^>]*bounds="[^"]*"' | head -1 | grep -oE '[0-9]+' | tail -4 | xargs)
+read -r x1 y1 x2 y2 <<< "$B"; adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2)); sleep 2; expect "a chosen place offers directions" 'text="Directions"' "$(ui)"; shot 06e-chosen
+adb shell input keyevent 4; sleep 1; adb shell input keyevent 4; sleep 1; adb shell am start -W -n $PKG/.HomeActivity >/dev/null
 adb shell settings put secure location_providers_allowed +gps
 if prefs | grep -qE "74\.35|31\.5"; then fail "position was saved"; else pass "position is never saved"; fi
 
