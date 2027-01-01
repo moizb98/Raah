@@ -20,6 +20,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
+import android.util.Log
 
 /** Live GPS values and the trip. The position stays in memory and is never saved, shown or logged. */
 object Drive : LocationListener {
@@ -48,6 +49,7 @@ object Drive : LocationListener {
         try {
             lm(c).requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, this, Looper.getMainLooper())
             listening = true
+            trace { "listening" }
         } catch (_: Exception) {
             // Some units switch GPS off completely; the speed card then says so.
         }
@@ -55,6 +57,7 @@ object Drive : LocationListener {
 
     fun pause(c: Context) {
         if (listening) lm(c).removeUpdates(this)
+        trace { "paused" }
         listening = false
         save(c)
     }
@@ -76,8 +79,12 @@ object Drive : LocationListener {
 
     fun moving() = (speed() ?: 0) >= 5
 
+    /** Silent unless switched on over USB for testing. Never contains the position. */
+    private fun trace(text: () -> String) { if (Log.isLoggable("RaahGps", Log.DEBUG)) Log.d("RaahGps", text()) }
+
     override fun onLocationChanged(l: Location) {
         val before = location
+        trace { "gap ${before?.let { (l.elapsedRealtimeNanos - it.elapsedRealtimeNanos) / 1_000_000 }} ms, age ${age(l)} ms, speed ${if (l.hasSpeed()) l.speed else null}, accuracy ${l.accuracy}" }
         location = l
         if (before != null && l.hasSpeed()) {
             trip = trip.plus(l.speed.toDouble(), (l.elapsedRealtimeNanos - before.elapsedRealtimeNanos) / 1_000_000, if (l.hasAccuracy()) l.accuracy.toDouble() else 99.0)

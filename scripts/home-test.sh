@@ -51,7 +51,7 @@ adb shell wm density 160; adb shell settings put system accelerometer_rotation 0
 adb shell settings put secure location_mode 3
 SIZE=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
 if [ "$SIZE" = 1280x720 ]; then pass "screen is 1280x720"; else echo "::error::The emulator screen is $SIZE, not 1280x720, so taps would miss"; exit 1; fi
-adb logcat -c
+adb logcat -c; adb shell setprop log.tag.RaahGps DEBUG
 adb install -r home/build/outputs/apk/debug/home-debug.apk || exit 1
 HOME_BEFORE=$(home_now)
 # Something to import: a two second tone and a picture.
@@ -83,6 +83,7 @@ S=$(ui); shot 06-driving
 note "Speed card: $(grep -oE 'text="[^"]*"' <<< "$S" | grep -v '""' | head -30 | tr '\n' ' ')"
 note "Last GPS: $(adb shell dumpsys location | grep -m1 -oE "Location\[gps.*" | sed -E "s/[0-9]+\.[0-9]+,[0-9]+\.[0-9]+/(position)/")"
 expect "speed comes from GPS" 'text="(6[5-9]|7[0-9])"' "$S"
+note "App received: $(adb logcat -d -s RaahGps | tail -25 | sed "s/.*RaahGps: //" | tr '\n' '~')"
 note "GPS half-way: $(tr '\n' '~' <<< "$GPS8" | cut -c1-900)"
 sleep 17; note "Trip: $(prefs | grep trip | tr '\n' ' ')"; expect "the trip is saved" 'trip.m">[1-9]' "$(prefs)"
 expect "old speed is not shown" 'text="–"' "$(ui)"
