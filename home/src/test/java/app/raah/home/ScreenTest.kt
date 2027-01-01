@@ -159,6 +159,9 @@ class ScreenTest {
             val a = Robolectric.buildActivity(SetupActivity::class.java, Intent().putExtra(SetupActivity.PAGE, p)).setup().get()
             shot(a, "settings-$p"); check(a, "settings $p")
         }
+        Chime.setLimit(c, 85)
+        val a = Robolectric.buildActivity(SetupActivity::class.java, Intent().putExtra(SetupActivity.PAGE, SetupActivity.SPEED)).setup().get()
+        shot(a, "settings-chime"); check(a, "settings chime")
     }
 
     @Test fun `first setup leads to the home screen and choices are kept`() {
@@ -220,6 +223,45 @@ class ScreenTest {
         Drive.saveSometimes(c)
         assertEquals(Drive.trip, Store.trip(c))
         Drive.newTrip(c)
+    }
+
+    private fun gps(kmh: Double, gap: Long = 1000) {
+        SystemClock.sleep(gap)
+        Drive.onLocationChanged(Location("gps").apply { speed = (kmh / 3.6).toFloat(); accuracy = 6f; elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos() })
+    }
+
+    @Test fun `Sport times a run and keeps the best`() {
+        Best.clear(c)
+        val ready = Robolectric.buildActivity(SportActivity::class.java).setup()
+        val a = ready.get()
+        shot(a, "sport-start"); assertTrue("Waiting for GPS" in texts(a))
+        gps(50.0); assertTrue("Stop the car to get ready" in texts(a))
+        gps(0.0); gps(0.0); assertTrue(texts(a).toString(), "Ready. The clock starts when you move off." in texts(a))
+        for (i in 1..9) gps(i * 8.0)
+        shot(a, "sport-run"); check(a, "sport")
+        assertTrue(texts(a).toString(), "7.5 s" in texts(a) && "New best 7.5 s" in texts(a) && "Timing" in texts(a))
+        for (i in 10..13) gps(i * 8.0)
+        assertEquals(7500L, Best.get(c, 60)); assertEquals(10000L, Best.get(c, 80)); assertEquals(12500L, Best.get(c, 100))
+        gps(0.0); gps(0.0); for (i in 1..10) gps(i * 7.0)
+        assertEquals("a slower run keeps the best", 7500L, Best.get(c, 60)); assertTrue("Best 7.5 s" in texts(a))
+        ready.stop(); assertTrue("nothing runs behind the screen", Drive.watchers.isEmpty())
+        Store.put(c, "night" to "DAY"); val day = Robolectric.buildActivity(SportActivity::class.java).setup().get(); shot(day, "sport-day"); check(day, "sport day")
+    }
+
+    @Test @Config(qualifiers = "w640dp-h696dp-land-mdpi") fun `Sport in split-screen`() { val a = Robolectric.buildActivity(SportActivity::class.java).setup().get(); gps(62.0); shot(a, "sport-split"); check(a, "sport split") }
+
+    @Test fun `the chime follows the limit and the mute button`() {
+        fun at(kmh: Double): Boolean { SystemClock.sleep(1000); return Chime.reading(c, Location("gps").apply { speed = (kmh / 3.6).toFloat(); accuracy = 6f; elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos() }) }
+        at(99.0); assertFalse("off until a speed is chosen", at(99.0))
+        Chime.setLimit(c, 80); Store.put(c, "speed.match" to "10")
+        assertFalse(at(72.0)); assertFalse(at(74.0)); assertTrue("74 is shown as 81", at(74.0)); assertFalse(at(90.0))
+        gps(74.0)
+        val a = home(); shot(a, "home-chime"); check(a, "chime")
+        val key = all(a.window.decorView).filterIsInstance<ChimeKey>().single()
+        key.performClick(); assertTrue(Chime.muted(c)); assertTrue(key.contentDescription.contains("muted"))
+        at(50.0); at(90.0); assertFalse("muted", at(90.0))
+        key.performClick(); assertFalse("unmuting above the limit stays quiet", at(90.0))
+        at(50.0); at(90.0); assertTrue(at(90.0))
     }
 
     @Test fun `Raah dims itself at night only when the unit has not`() {

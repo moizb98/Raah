@@ -296,6 +296,18 @@ class SetupActivity : Activity() {
 
     private fun speedPage(c: LinearLayout) = with(c) {
         val a = this@SetupActivity
+        val limit = Chime.limit(a)
+        head("Speed chime", if (limit == 0) "Choose a speed. Raah chimes once when you go above it." else "Chimes once above $limit km/h, and again only after you have slowed to ${limit - ChimeGate.REARM}. It also works while another app is open.")
+        addView(ui.grid(
+            listOf(0, 40, 50, 60, 70, 80, 90, 100, 110, 120).map { ui.button(if (it == 0) "Off" else "$it", it == limit) { Chime.setLimit(a, it); keepScroll() } } +
+                if (limit == 0) emptyList() else listOf(ui.button("5 less") { Chime.setLimit(a, limit - 5); keepScroll() }, ui.button("5 more") { Chime.setLimit(a, limit + 5); keepScroll() }),
+            4,
+        ))
+        if (limit > 0) {
+            val muted = Chime.muted(a)
+            addView(ui.grid(listOf(ui.button(if (muted) "Muted. Tap to unmute" else "Mute the chime", muted) { Chime.mute(a, !muted); keepScroll() }, ui.button("Hear the chime") { Chime.play(a) }), 2))
+        }
+        addView(ui.text("You set the speed yourself. Raah does not know the limit of the road you are on.", 18f, ui.look.soft))
         head("Match your speedometer", "GPS measures your true speed. Most cars show a little more than that. Compare both at a steady speed, with a passenger reading, then choose what fits. Distance and trip stay as GPS measures them.")
         choices(listOf(-5, 0, 3, 5, 8, 10, 12, 15).map { it.toString() to if (it == 0) "GPS only" else "${if (it > 0) "+" else ""}$it%" }, Store.speedMatch(a).toString(), 4) { Store.put(a, "speed.match" to it) }
         val m = Store.speedMatch(a)

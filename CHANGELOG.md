@@ -1,5 +1,11 @@
 # Changelog
 
+## Speed chime and Sport
+
+- Speed chime: you set the speed. It sounds once when you go above it, and again only after slowing by 5 km/h. It also works behind other apps.
+- A bell button next to the speed mutes it. It lights up while you are above your speed.
+- Sport screen: tap the speed. Very large GPS speed and timers for 0 to 60, 80 and 100 km/h with best times. For closed roads or tracks only.
+
 ## 0.2.15 and later - after the first drive
 
 - Welcome: still comes when the unit closed Raah while it slept. If the sound system does not start, Raah tries again, and the sound can start 3 or 6 seconds later.

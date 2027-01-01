@@ -102,4 +102,38 @@ class LogicTest {
     @Test fun `speed can be matched to the speedometer`() {
         assertEquals(80, matched(80, 0)); assertEquals(86, matched(80, 8)); assertEquals(0, matched(0, 15)); assertEquals(76, matched(80, -5))
     }
+
+    @Test fun `the chime sounds once, and again only after slowing down`() {
+        val g = ChimeGate(); var t = 0L
+        fun go(vararg kmh: Int, limit: Int = 80) = kmh.map { t += 1000; g.reading(it, limit, t) }.count { it }
+        assertEquals("one wrong reading", 0, go(70, 95, 70)); assertEquals("exactly the limit", 0, go(80, 80, 80))
+        assertEquals(1, go(81, 82, 90, 85)); assertEquals("hovering at the limit", 0, go(79, 81, 82, 78, 83, 84, 76, 90, 90))
+        assertEquals("slowed to 75", 1, go(75, 81, 82, 83)); assertEquals("a lower limit counts afresh", 1, go(83, 83, 83, limit = 70))
+        assertEquals("off", 0, go(150, 150, 150, limit = 0))
+        val twice = ChimeGate(); assertFalse(twice.reading(90, 80, 5000)); assertFalse("the same moment sent twice", twice.reading(90, 80, 5010))
+        val pcm = Chime.notes(); assertTrue(levelDb(pcm) > -30); assertTrue(pcm.maxOf { abs(it.toInt()) } <= 29001)
+    }
+
+    @Test fun `run times are close to the truth whenever the readings fall`() {
+        // A car whose pull fades with speed. The true times are known, the timer sees one reading a second.
+        fun speed(s: Double) = if (s <= 0) 0.0 else 170 * (1 - kotlin.math.exp(-s / 14))
+        fun truth(kmh: Int) = -14 * kotlin.math.ln(1 - kmh / 170.0) * 1000
+        for (offset in 0..900 step 100) {
+            val r = RunTimer()
+            for (i in 0..25) r.reading(speed(i - 3 - offset / 1000.0) / 3.6, i * 1000L, 5.0)
+            assertEquals(RunTimer.Phase.DONE, r.phase)
+            for (k in RunTimer.TARGETS) assertEquals("0 to $k, offset $offset", truth(k), r.times.getValue(k).toDouble(), 350.0)
+        }
+    }
+
+    @Test fun `a run counts only from standing still and with steady GPS`() {
+        fun run(vararg kmh: Double, gap: Long = 1000) = RunTimer().apply { kmh.forEachIndexed { i, v -> reading(v / 3.6, i * gap, 5.0) } }
+        assertTrue("already rolling", run(20.0, 40.0, 70.0, 110.0).times.isEmpty())
+        assertEquals("gave up", RunTimer.Phase.DONE, run(0.0, 10.0, 30.0, 50.0, 40.0, 70.0).phase); assertTrue(run(0.0, 10.0, 30.0, 50.0, 40.0, 70.0).times.isEmpty())
+        assertEquals("a jump is a GPS error", RunTimer.Phase.LOST, run(0.0, 10.0, 90.0).phase); assertTrue(run(0.0, 10.0, 90.0, 120.0).times.isEmpty())
+        assertEquals("slow GPS", RunTimer.Phase.MOVING, run(0.0, 30.0, 60.0, 90.0, gap = 3000).phase)
+        val lost = RunTimer(); lost.reading(0.0, 0, 5.0); lost.reading(4.0, 1000, 5.0); lost.reading(8.0, 2000, 5.0); lost.reading(20.0, 9000, 5.0)
+        assertEquals(RunTimer.Phase.LOST, lost.phase); assertTrue(lost.times.isEmpty())
+        assertTrue(errorText(1000.0).contains("wrong by 0.5 s")); assertTrue(errorText(100.0).contains("0.3 s")); assertEquals("11.4 s", secondsText(11_449))
+    }
 }

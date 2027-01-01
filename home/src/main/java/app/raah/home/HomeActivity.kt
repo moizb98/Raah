@@ -37,6 +37,7 @@ class HomeActivity : Activity() {
     private lateinit var hello: TextView
     private lateinit var speed: TextView
     private lateinit var speedNote: TextView
+    private lateinit var chime: ChimeKey
     private lateinit var tripKm: TextView
     private lateinit var tripTime: TextView
     private lateinit var title: TextView
@@ -170,10 +171,14 @@ class HomeActivity : Activity() {
             speed = ui.text("", 82f).apply { typeface = Ui.NUMBERS; includeFontPadding = false }
             row.addView(speed)
             row.addView(ui.text("km/h", 20f, ui.look.soft).apply { setPadding(ui.dp(10), 0, 0, ui.dp(12)) })
+            row.addView(View(this@HomeActivity), LinearLayout.LayoutParams(0, 1, 1f))
+            chime = ChimeKey(this@HomeActivity, ui.look)
+            row.addView(chime)
             addView(row)
             speedNote = ui.oneLine(ui.text("", 17f, ui.look.soft))
             addView(speedNote)
-            setOnClickListener { if (!Drive.allowed(this@HomeActivity)) settings(SetupActivity.PERMISSIONS) }
+            background = ui.touch(ui.look.card)
+            setOnClickListener { if (!Drive.allowed(this@HomeActivity)) settings(SetupActivity.PERMISSIONS) else SportActivity.open(this@HomeActivity) }
         }, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
         addView(card().apply {
             tripKm = ui.text("", 34f).apply { typeface = Ui.NUMBERS }
@@ -263,12 +268,13 @@ class HomeActivity : Activity() {
         val match = Store.speedMatch(this)
         set(speed, v?.let { matched(it, match).toString() } ?: "–")
         set(speedNote, when {
-            v != null -> if (match == 0) "GPS speed" else "GPS speed, ${if (match > 0) "+" else ""}$match%"
+            v != null -> if (match == 0) "GPS speed. Tap for Sport" else "GPS ${if (match > 0) "+" else ""}$match%. Tap for Sport"
             !Drive.allowed(this) -> "Tap to allow location"
             !Drive.hasGps(this) -> "GPS not available"
             !Drive.isOn(this) -> "Location is switched off"
             else -> "Waiting for GPS"
         })
+        chime.refresh()
         set(tripKm, "${distanceText(Drive.trip.metres)} km")
         set(tripTime, durationText(Drive.trip.seconds))
 

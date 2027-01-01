@@ -86,6 +86,9 @@ object Drive : LocationListener {
 
     fun moving() = (speed() ?: 0) >= 5
 
+    /** Told of every reading that has a speed, on the main thread: the speed chime and the Sport screen. */
+    val watchers = ArrayList<(Location) -> Unit>()
+
     /** Silent unless switched on over USB for testing. Never contains the position. */
     private fun trace(text: () -> String) { if (Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, text()) }
 
@@ -95,6 +98,7 @@ object Drive : LocationListener {
         location = l
         if (!l.hasSpeed()) return
         reading = l
+        watchers.toList().forEach { it(l) }
         if (before != null) {
             trip = trip.plus(l.speed.toDouble(), (l.elapsedRealtimeNanos - before.elapsedRealtimeNanos) / 1_000_000, if (l.hasAccuracy()) l.accuracy.toDouble() else 99.0)
         }
@@ -149,6 +153,8 @@ class DriveService : Service() {
         }
     }
 
+    private val chime: (Location) -> Unit = { Chime.reading(this, it) }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -167,6 +173,7 @@ class DriveService : Service() {
         bright = Look.brightness(this)
         contentResolver.registerContentObserver(Settings.System.getUriFor(Settings.System.SCREEN_BRIGHTNESS), false, brightness)
         Journal.add(this, "Raah's background part started, unit brightness $bright")
+        Drive.watchers.add(chime)
         beat.run()
     }
 
@@ -174,6 +181,7 @@ class DriveService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacks(beat)
+        Drive.watchers.remove(chime)
         unregisterReceiver(key)
         contentResolver.unregisterContentObserver(brightness)
         Drive.pause(this)

@@ -90,6 +90,17 @@ note "Last GPS: $(adb shell dumpsys location | grep -m1 -oE "Location\[gps.*" | 
 expect "speed comes from GPS" 'text="(6[5-9]|7[0-9])"' "$S"
 note "App received: $(adb logcat -d -s RaahGps | tail -25 | sed "s/.*RaahGps: //" | tr '\n' '~')"
 note "GPS half-way: $(tr '\n' '~' <<< "$GPS8" | cut -c1-900)"
+# Speed chime: still driving at 72 km/h, so a limit of 60 must chime, with the home screen not in front.
+label() { local b; b=$(ui | grep -oE "text=\"$1[^\"]*\"[^>]*bounds=\"[^\"]*\"" | head -1 | grep -oE '[0-9]+' | tail -4 | xargs); read -r x1 y1 x2 y2 <<< "$b"; adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2)); sleep 1; }
+fix() { adb emu geo fix 74.3587 31.5400 200 8 "$1" >/dev/null; sleep 1; }
+tap "Raah settings"; adb shell input swipe 150 600 150 100 300; sleep 1; tap "Speed"; tap "60"
+for i in $(seq 1 5); do fix 20; done; sleep 2; shot 05-chime
+expect "a chime speed can be set" 'chime.limit">60' "$(prefs)"; expect "the chime sounds above it" "Speed chime played" "$(journal)"
+tap "Mute the chime"; expect "the chime can be muted" 'chime.muted">1' "$(prefs)"
+adb shell input keyevent 4; sleep 1; for i in 1 2; do fix 20; done; label "GPS speed"; wait_front "a tap on the speed opens Sport" SportActivity 6
+fix 0; fix 0; for v in 2 4 6 8 10 12 14 16 18 20 22 24 26 28 30; do fix $v; done; shot 05-sport
+note "Sport: $(prefs | grep sport | tr '\n' ' ')"; expect "Sport saves a best time" 'sport.best.60">[0-9]{4}' "$(prefs)"
+adb shell input keyevent 4; sleep 1; for i in 1 2 3; do fix 20; done
 sleep 17; note "Trip: $(prefs | grep trip | tr '\n' ' ')"; expect "the trip is saved" 'trip.m">[1-9]' "$(prefs)"
 # This emulator repeats the last position for ever, so GPS itself is switched off to make the speed old.
 # Android 9 switches GPS through this list; writing location_mode alone changes nothing there.
