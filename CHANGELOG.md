@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2 - Phase 1: Raah, the home screen
+
+- New app, "Raah", separate from Raah Test. It can be installed next to it.
+- Home screen: car, clock, GPS speed, trip, music card, directions card, five app buttons and all apps.
+- Twelve drawn cars, twelve paint colours, four wheel styles, own number plate, or your own photo.
+- Welcome of 3.6 seconds after a full start or after waking, with our own chime, your own sound or none.
+- Six accent colours. Day and night change at sunset, calculated offline, and when the headlights dim the screen.
+- Optional: open your music app or Open Headunit after the welcome.
+- Music buttons talk to the Bluetooth session directly and send "play" or "pause" instead of a toggle.
+- Safety net: after a crash, or three failed starts, Raah stops being the home screen by itself.
+- Raah Test: a wrong Android name is now recognised. The unit shows "16" but runs Android 9.
+
 ## 0.1 - Phase 0: Raah Test
 
 - Test app with ten cards: device, home app, start-up, music, background music, GPS, sound, speed, app opening, light signal.

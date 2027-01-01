@@ -1,0 +1,208 @@
+package app.raah.home
+
+import android.Manifest
+import android.app.Activity
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ActivityInfo
+import android.content.pm.ApplicationInfo
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.location.Location
+import android.media.MediaMetadata
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
+import android.os.SystemClock
+import android.provider.Settings
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.TextView
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/** Draws the real screens at the head unit's size (Android 9, 1280 x 720) into build/screens and checks them. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [28], qualifiers = "w1280dp-h696dp-land-mdpi")
+class ScreenTest {
+    private val c: Context get() = RuntimeEnvironment.getApplication()
+    private val out = File("build/screens").apply { mkdirs() }
+
+    @Before fun unit() {
+        // Tests share one process, so forget the position that an earlier test drove to.
+        Drive::class.java.getDeclaredField("location").apply { isAccessible = true }.set(null, null)
+        listOf("Radio" to "com.hcn.autoradio", "BT Music" to "com.autochips.bluetooth", "Open Headunit" to "com.andrerinas.headunitrevived", "Car Settings" to "com.hcn.autosetting",
+            "Settings" to "com.android.settings", "Chrome" to "com.android.chrome", "YouTube" to "com.google.android.youtube", "File Manager" to "com.mediatek.filemanager",
+            "Maps" to "com.google.android.apps.maps", "DSP" to "com.hcn.autoeq").forEach { (label, pkg) -> app(label, pkg, Intent.CATEGORY_LAUNCHER) }
+        app("Home", "com.android.launcher3", Intent.CATEGORY_HOME)
+        Store.put(c, "setup.done" to "1", "plate" to "LEB 123", "night" to "NIGHT")
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+    }
+
+    private fun app(label: String, pkg: String, category: String) {
+        val name = ComponentName(pkg, "$pkg.Main")
+        val pm = shadowOf(c.packageManager)
+        pm.addOrUpdateActivity(ActivityInfo().apply {
+            packageName = pkg; this.name = name.className; nonLocalizedLabel = label; exported = true
+            applicationInfo = ApplicationInfo().apply { packageName = pkg; nonLocalizedLabel = label }
+        })
+        pm.addIntentFilterForActivity(name, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(category); addCategory(Intent.CATEGORY_DEFAULT) })
+    }
+
+    private fun music() {
+        Settings.Secure.putString(c.contentResolver, "enabled_notification_listeners", ComponentName(c, MediaAccessService::class.java).flattenToString())
+        val s = MediaSession(c, "test")
+        val m = s.controller
+        shadowOf(m).setPackageName("com.android.bluetooth")
+        shadowOf(m).setMetadata(MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, "Arz Kiya Hai | Coke Studio Bharat").putString(MediaMetadata.METADATA_KEY_ARTIST, "Anuv Jain").putLong(MediaMetadata.METADATA_KEY_DURATION, 294_000).build())
+        shadowOf(m).setPlaybackState(PlaybackState.Builder().setState(PlaybackState.STATE_PLAYING, 157_000, 1f).build())
+        shadowOf(c.getSystemService(android.media.session.MediaSessionManager::class.java)).addController(m)
+    }
+
+    private fun drive() {
+        for (i in 0..2) {
+            SystemClock.sleep(1000)
+            Drive.onLocationChanged(Location("gps").apply { latitude = 31.5; longitude = 74.3; speed = 15.3f; bearing = 48f; accuracy = 7f; elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos() })
+        }
+    }
+
+    private fun shot(a: Activity, name: String) = shot(a.findViewById<View>(android.R.id.content), name)
+    private fun shot(v: View, name: String): Bitmap {
+        val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+        v.draw(Canvas(b))
+        File(out, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        return b
+    }
+
+    private fun all(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
+
+    /** Every control must be at least 64 dp, and no button text may be cut off. */
+    private fun check(a: Activity, name: String) {
+        for (v in all(a.findViewById(android.R.id.content))) {
+            if (v.visibility != View.VISIBLE || v.width == 0) continue
+            val what = "$name: ${(v as? TextView)?.text ?: v.contentDescription ?: v.javaClass.simpleName}"
+            if (v.isClickable || v is EditText) assertTrue("$what is ${v.width}x${v.height}", v.width >= 64 && v.height >= 64)
+            if (v is TextView && v.isClickable) {
+                assertTrue("$what is cut off", v.layout.height <= v.height - v.paddingTop - v.paddingBottom)
+                assertTrue("$what breaks inside a word", (0 until v.layout.lineCount - 1).all { v.text[v.layout.getLineEnd(it) - 1] == ' ' })
+            }
+        }
+    }
+
+    private fun home() = Robolectric.buildActivity(HomeActivity::class.java).setup().get()
+    private fun texts(a: Activity) = all(a.findViewById(android.R.id.content)).filterIsInstance<TextView>().map { it.text.toString() }
+
+    @Test fun `home at night with everything available`() {
+        music(); drive()
+        val a = home(); shot(a, "home-night"); check(a, "home")
+        val t = texts(a)
+        assertTrue(t.toString(), "55" in t); assertTrue("Anuv Jain" in t); assertTrue("Heading NE. Opens Open Headunit" in t)
+        assertTrue(all(a.window.decorView).any { it.contentDescription == "Pause" })
+    }
+
+    @Test fun `home by day with nothing available says so`() {
+        Store.put(c, "night" to "DAY", "accent" to "anar", "car.body" to "suv", "car.paint" to "0")
+        shadowOf(RuntimeEnvironment.getApplication()).denyPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+        val a = home(); shot(a, "home-day"); check(a, "home day")
+        val t = texts(a)
+        assertTrue(t.toString(), "–" in t && "Tap to allow location" in t && "Tap to allow song details" in t)
+    }
+
+    @Test @Config(qualifiers = "w640dp-h696dp-land-mdpi") fun `home in split-screen`() { music(); val a = home(); shot(a, "home-split"); check(a, "split") }
+
+    @Test fun `all twelve cars`() {
+        val look = Look(true, Accent.FEROZA.colour(true))
+        val b = Bitmap.createBitmap(1560, 1180, Bitmap.Config.ARGB_8888)
+        val cv = Canvas(b)
+        CarBody.values().forEachIndexed { i, body ->
+            val v = CarView(c, look).apply { this.body = body; paintIndex = i; rim = i % 4; plate = "" }
+            v.measure(View.MeasureSpec.makeMeasureSpec(510, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(285, View.MeasureSpec.EXACTLY))
+            v.layout(0, 0, 510, 285)
+            cv.save(); cv.translate(i % 3 * 520f + 5, i / 3 * 295f + 5); v.draw(cv); cv.restore()
+        }
+        File(out, "cars.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun `welcome from dark to greeting`() {
+        val a = Robolectric.buildActivity(WelcomeActivity::class.java).setup().get()
+        val b = Bitmap.createBitmap(1280, 696, Bitmap.Config.ARGB_8888)
+        val cv = Canvas(b)
+        listOf(0, 500, 1000, 1300, 1700, 3000).forEachIndexed { i, ms ->
+            a.show(ms)
+            val s = shot(a, "welcome-$ms")
+            if (ms == 0) assertEquals("starts black", Color.BLACK, s.getPixel(640, 400))
+            cv.drawBitmap(s, null, android.graphics.Rect(i % 3 * 427, i / 3 * 232, i % 3 * 427 + 422, i / 3 * 232 + 229), null)
+            File(out, "welcome-$ms.png").delete()
+        }
+        File(out, "welcome.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0).performClick()
+        assertTrue("a tap skips it", a.isFinishing)
+    }
+
+    @Test fun `every settings page`() {
+        for (p in 0..6) {
+            val a = Robolectric.buildActivity(SetupActivity::class.java, Intent().putExtra(SetupActivity.PAGE, p)).setup().get()
+            shot(a, "settings-$p"); check(a, "settings $p")
+        }
+    }
+
+    @Test fun `first setup leads to the home screen and choices are kept`() {
+        Store.put(c, "setup.done" to null, "night" to "DAY")
+        val a = Robolectric.buildActivity(SetupActivity::class.java).setup().get()
+        shot(a, "setup-first")
+        fun tap(s: String) = all(a.findViewById(android.R.id.content)).filterIsInstance<TextView>().first { it.text.toString() == s }.performClick()
+        all(a.findViewById(android.R.id.content)).filterIsInstance<EditText>().first().setText("Ali")
+        tap("Next"); tap("Kei van"); tap("Teal"); tap("Turbine"); tap("Next"); tap("Zafran"); repeat(4) { tap("Next") }; tap("Done")
+        assertTrue(a.isFinishing); assertTrue(Store.setupDone(c))
+        assertEquals("Ali", Store.name(c)); assertEquals(CarBody.KEI_VAN, Store.body(c)); assertEquals("Teal", CarPaints[Store.paint(c)].label)
+        assertEquals(2, Store.rim(c)); assertEquals(Accent.ZAFRAN, Store.accent(c))
+    }
+
+    @Test fun `all apps with the original home`() {
+        val a = Robolectric.buildActivity(AppsActivity::class.java).setup().get()
+        shot(a, "apps"); check(a, "apps")
+        assertTrue("Original home" in texts(a))
+    }
+
+    @Test fun `own photo is copied small and shown`() {
+        val big = Bitmap.createBitmap(2400, 1200, Bitmap.Config.ARGB_8888)
+        Canvas(big).apply { drawColor(Color.rgb(90, 130, 160)); drawCircle(1200f, 600f, 400f, Paint().apply { color = Color.RED }) }
+        val f = File(c.cacheDir, "in.png").apply { outputStream().use { big.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+        assertNull(Import.photo(c, f.path))
+        assertEquals(900, Photo.get(c)!!.width)
+        shot(home(), "home-photo")
+        assertNotNull("a text file is refused", Import.photo(c, File(c.cacheDir, "x.jpg").apply { writeText("no") }.path))
+        assertNotNull("the earlier photo survives", Store.photo(c))
+    }
+
+    @Test fun `first start greets once, and a wake greets only after the chosen time`() {
+        val shadow = shadowOf(RuntimeEnvironment.getApplication())
+        fun started() = generateSequence { shadow.nextStartedActivity }.any { it.component?.className == WelcomeActivity::class.java.name }
+        HomeChoice.offer(c, true)
+        Settings.Global.putInt(c.contentResolver, Settings.Global.BOOT_COUNT, 7)
+        Starter.homeShown(c); assertTrue("greets after a full start", started())
+        Starter.homeShown(c); assertFalse("but only once", started())
+        Starter.woke(c); assertFalse("the screen was never off", started())
+    }
+
+    @Test fun `three unfinished starts hand the home screen back`() {
+        HomeChoice.offer(c, true)
+        repeat(2) { Guard.starting(c) }; assertTrue(HomeChoice.offered(c))
+        Guard.fine(c); repeat(2) { Guard.starting(c) }; assertTrue(HomeChoice.offered(c))
+        Guard.starting(c); assertFalse(HomeChoice.offered(c)); assertNotNull(Guard.message(c))
+    }
+}

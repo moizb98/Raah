@@ -9,3 +9,4 @@ local.properties
 *.keystore
 *.p12
 *signing-secrets*
+home-results/

@@ -10,15 +10,16 @@ Work in phases. **Build Phase 0 first, then stop** and wait for my test results 
 |---|---|
 | Car | Toyota Yaris 1.3 GLi CVT |
 | Head unit | Nakamichi NAM5210, possibly not an original one |
-| Android | 11 (API 30) |
-| RAM | 2 GB |
-| Screen | 10 inch, 720p, landscape (exact resolution to be read in Phase 0) |
+| Android | 9 (API 28). The unit shows "16", but that is only a label |
+| RAM | Reports 6.4 GB, not confirmed. Keep to a 2 GB budget. 32-bit system |
+| Screen | 10 inch, 1280 x 720, 160 dpi, landscape |
 | Installing apps | APK install works |
 | Internet in car | Not always available |
 | Phone | OnePlus Nord CE 5G |
 | Android Auto | Open Headunit, wired only |
-| Bluetooth music app | Only play, next and previous; must stay open for music to play |
-| Key off | The unit loses power and dies immediately |
+| Bluetooth music app | Title, artist and position; play, pause, next, previous. No cover art, no seek. Keeps playing in the background |
+| Key off | Probably sleeps and wakes again (it ran 3.3 days without a restart), but can also lose power. Handle both |
+| Headlights | Dim the screen from 255 to 76. Android stays in day mode |
 
 ## Rules
 

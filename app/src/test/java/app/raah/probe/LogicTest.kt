@@ -94,4 +94,13 @@ class LogicTest {
         assertEquals("No key off/on seen yet", startupConclusion(emptyList()))
         assertEquals("No key off/on seen yet", startupConclusion(splitBoots(listOf(ev(1, 5)))))
     }
+
+    @Test
+    fun androidNameIsTakenFromTheApiLevel() {
+        // The real unit shows "16" but has API 28.
+        assertEquals("9", androidNameFor(28))
+        assertEquals("11", androidNameFor(30))
+        assertEquals("12", androidNameFor(32))
+        assertEquals("16", androidNameFor(36))
+    }
 }

@@ -1,0 +1,173 @@
+package app.raah.home
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Bundle
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.SystemClock
+
+/** Live GPS values and the trip. The position stays in memory and is never saved, shown or logged. */
+object Drive : LocationListener {
+    var location: Location? = null; private set
+    var trip = Trip(); private set
+    private var loaded = false
+    private var listening = false
+    private var lastSaved = 0L
+    private var saved = Trip()
+
+    fun allowed(c: Context) = c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    private fun lm(c: Context) = c.getSystemService(LocationManager::class.java)
+    fun hasGps(c: Context) = lm(c).allProviders.contains(LocationManager.GPS_PROVIDER)
+    fun isOn(c: Context) = hasGps(c) && lm(c).isProviderEnabled(LocationManager.GPS_PROVIDER)
+
+    fun load(c: Context) {
+        if (!loaded) { trip = Store.trip(c); saved = trip; loaded = true }
+    }
+
+    fun newTrip(c: Context) { loaded = true; trip = Trip(); saved = trip; Store.saveTrip(c, trip) }
+
+    @SuppressLint("MissingPermission")
+    fun listen(c: Context) {
+        load(c)
+        if (listening || !allowed(c) || !hasGps(c)) return
+        try {
+            lm(c).requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, this, Looper.getMainLooper())
+            listening = true
+        } catch (_: Exception) {
+            // Some units switch GPS off completely; the speed card then says so.
+        }
+    }
+
+    fun pause(c: Context) {
+        if (listening) lm(c).removeUpdates(this)
+        listening = false
+        save(c)
+    }
+
+    fun save(c: Context) {
+        lastSaved = SystemClock.elapsedRealtime()
+        if (loaded && trip != saved) { Store.saveTrip(c, trip); saved = trip }
+    }
+
+    fun saveSometimes(c: Context) { if (SystemClock.elapsedRealtime() - lastSaved > 10_000) save(c) }
+
+    private fun age(l: Location) = (SystemClock.elapsedRealtimeNanos() - l.elapsedRealtimeNanos) / 1_000_000
+
+    /** Fresh speed in km/h, or null when there is none. */
+    fun speed(): Int? = location?.let { shownSpeed(if (it.hasSpeed()) it.speed.toDouble() else null, age(it)) }
+
+    /** Direction is meaningful only while moving. */
+    fun heading(): Float? = location?.takeIf { it.hasBearing() && (speed() ?: 0) >= 5 }?.bearing
+
+    fun moving() = (speed() ?: 0) >= 5
+
+    override fun onLocationChanged(l: Location) {
+        val before = location
+        location = l
+        if (before != null && l.hasSpeed()) {
+            trip = trip.plus(l.speed.toDouble(), (l.elapsedRealtimeNanos - before.elapsedRealtimeNanos) / 1_000_000, if (l.hasAccuracy()) l.accuracy.toDouble() else 99.0)
+        }
+    }
+
+    // Android 10 and older call these; without them the app would crash there.
+    @Deprecated("Deprecated in Java")
+    override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
+    override fun onProviderEnabled(provider: String) = Unit
+    override fun onProviderDisabled(provider: String) = Unit
+}
+
+/**
+ * Runs while the unit is awake: counts the trip behind other apps and notices the key. When the screen goes
+ * off it stops GPS, so that a sleeping car does not lose battery to Raah.
+ */
+class DriveService : Service() {
+    private val handler = Handler(Looper.getMainLooper())
+    private val beat = object : Runnable {
+        override fun run() {
+            Drive.listen(this@DriveService)
+            Drive.saveSometimes(this@DriveService)
+            Starter.alive(this@DriveService)
+            handler.postDelayed(this, 15_000)
+        }
+    }
+    private val key = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            when (i.action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    handler.removeCallbacks(beat)
+                    Starter.alive(c)
+                    Drive.pause(c)
+                    Starter.slept()
+                }
+                Intent.ACTION_SCREEN_ON -> {
+                    Starter.woke(c)
+                    handler.removeCallbacks(beat)
+                    handler.post(beat)
+                }
+            }
+        }
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel("drive", "Trip and start-up", NotificationManager.IMPORTANCE_MIN))
+        val open = PendingIntent.getActivity(this, 0, Intent(this, HomeActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        startForeground(
+            1,
+            Notification.Builder(this, "drive")
+                .setSmallIcon(android.R.drawable.ic_menu_compass)
+                .setContentTitle("Raah is counting your trip")
+                .setContentIntent(open).build(),
+        )
+        registerReceiver(key, IntentFilter().apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON) })
+        beat.run()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
+
+    override fun onDestroy() {
+        handler.removeCallbacks(beat)
+        unregisterReceiver(key)
+        Drive.pause(this)
+        super.onDestroy()
+    }
+
+    companion object {
+        /** Also runs without the location permission, because the welcome needs it to notice the key. */
+        fun start(c: Context) {
+            if (!Store.setupDone(c)) return
+            try {
+                c.startForegroundService(Intent(c, DriveService::class.java))
+            } catch (_: Exception) {
+                // The home screen still works; only the trip stops while other apps are open.
+            }
+        }
+    }
+}
+
+class BootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            // On this unit the event was never seen, so nothing depends on it. Only if Raah is the home app.
+            if (HomeChoice.isDefault(context)) DriveService.start(context)
+        }
+    }
+}

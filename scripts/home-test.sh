@@ -1,0 +1,143 @@
+#!/usr/bin/env bash
+# Drives Raah on an emulator and checks the results. Needs one running emulator or device.
+set -uo pipefail
+PKG=app.raah.home
+OUT=home-results
+mkdir -p "$OUT"
+FAILS=0
+
+# One summary message at the end: GitHub shows only the first 10 messages of each kind.
+SUMMARY=""
+note() { echo "$1"; SUMMARY="$SUMMARY$1%0A"; }
+pass() { note "PASS $1"; }
+fail() { note "FAIL $1"; FAILS=$((FAILS + 1)); }
+shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
+ui() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb exec-out cat /sdcard/ui.xml; }
+# Tap the button with this text, scrolling down until it is found.
+tap() {
+  local label="$1" b n
+  for n in $(seq 1 25); do
+    b=$(ui | grep -oE "text=\"$label\"[^>]*bounds=\"\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]\"" | head -1 | grep -oE '[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+' | tr '][' ',,' | tr -s ',')
+    if [ -n "$b" ]; then
+      IFS=, read -r x1 y1 x2 y2 <<< "$b"
+      if [ $((y2 - y1)) -ge 40 ]; then adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2)); sleep 1; return 0; fi
+    fi
+    adb shell input swipe 900 560 900 260 700
+  done
+  fail "button not found: $label"; return 1
+}
+# Prints crash blocks of this app that we did not cause. Succeeds if there are any.
+unexpected_crashes() {
+  awk -v pkg="Process: $PKG," '
+    function flush() { if (block ~ pkg && block !~ /shell-induced crash/) { printf "%s", block; found = 1 } block = ""; n = 0 }
+    /FATAL EXCEPTION/ { flush(); n = 9 }
+    n > 0 { block = block $0 "\n"; if (--n == 0) flush() }
+    END { flush(); exit !found }' "$1"
+}
+expect() { if grep -qE "$2" <<< "$3"; then pass "$1"; else fail "$1"; fi; }
+wait_boot() { adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 1; done; }
+prefs() { adb shell run-as $PKG cat /data/data/$PKG/shared_prefs/raah.xml 2>/dev/null; }
+front() { adb shell dumpsys activity activities | grep -m1 mResumedActivity; }
+home_now() { adb shell cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN | tail -1 | tr -d '\r'; }
+same_home() { if [ "$(home_now)" = "$HOME_BEFORE" ]; then pass "$1"; else fail "$1, home is $(home_now)"; fi; }
+key_off_on() { adb shell input keyevent 223; sleep 3; adb shell input keyevent 224; adb shell wm dismiss-keyguard; }
+# Waits up to $3 seconds until $2 is in front.
+wait_front() { local i; for i in $(seq 1 "$3"); do if front | grep -q "$2"; then pass "$1"; return; fi; sleep 0.5; done; fail "$1, in front: $(front)"; }
+
+adb root >/dev/null 2>&1; sleep 2; adb wait-for-device
+adb shell wm density 160; adb shell settings put system accelerometer_rotation 0
+adb shell settings put secure location_mode 3
+SIZE=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
+if [ "$SIZE" = 1280x720 ]; then pass "screen is 1280x720"; else echo "::error::The emulator screen is $SIZE, not 1280x720, so taps would miss"; exit 1; fi
+adb logcat -c
+adb install -r home/build/outputs/apk/debug/home-debug.apk || exit 1
+HOME_BEFORE=$(home_now)
+# Something to import: a two second tone and a picture.
+python3 -c "
+import wave, math, struct
+w = wave.open('/tmp/tone.wav', 'wb'); w.setnchannels(2); w.setsampwidth(2); w.setframerate(44100)
+w.writeframes(b''.join(struct.pack('<hh', *(2 * [int(2000 * math.sin(i / 16))])) for i in range(88200)))"
+adb push /tmp/tone.wav /sdcard/tone.wav >/dev/null
+adb exec-out screencap -p > /tmp/mycar.png; adb push /tmp/mycar.png /sdcard/mycar.png >/dev/null
+
+# First setup, step by step, as the owner would do it.
+adb shell am start -W -n $PKG/.HomeActivity >/dev/null; sleep 4; shot 01-setup
+expect "first start opens the setup" "What should Raah call you" "$(ui)"
+tap "Next"; tap "Crossover"; expect "a car can be chosen" 'car.body">crossover' "$(prefs)"
+adb shell pm grant $PKG android.permission.ACCESS_FINE_LOCATION
+adb shell pm grant $PKG android.permission.READ_EXTERNAL_STORAGE
+adb shell cmd notification allow_listener $PKG/$PKG.MediaAccessService
+tap "Use my own photo"; tap "Internal storage"; tap "mycar.png"; sleep 3
+expect "a photo can be used" 'car.photo">1' "$(prefs)"; shot 02-photo
+tap "Drawing"; tap "Next"; tap "Zafran"; tap "Next"
+tap "Use my own sound"; tap "Internal storage"; tap "tone.wav"; sleep 4
+expect "a sound can be used" 'sound">own' "$(prefs)"; shot 03-sound
+tap "Next"; tap "Next"; shot 04-permissions; tap "Next"; tap "Done"; sleep 3
+expect "setup ends on the home screen" "All apps" "$(ui)"; shot 05-home
+
+# GPS at 20 m/s (about 39 knots)
+for i in $(seq 1 15); do adb emu geo fix 74.3587 31.5$((i + 10)) 200 8 39 >/dev/null; sleep 1; done
+S=$(ui); shot 06-driving
+expect "speed comes from GPS" 'text="(6[5-9]|7[0-9])"' "$S"
+sleep 12; expect "the trip is saved" 'trip.m">[1-9]' "$(prefs)"
+expect "old speed is not shown" 'text="–"' "$(ui)"
+if prefs | grep -qE "74\.35|31\.5"; then fail "position was saved"; else pass "position is never saved"; fi
+
+adb shell cmd package set-home-activity $PKG/.HomeAlias >/dev/null 2>&1
+if home_now | grep -q "$PKG"; then fail "Raah became home without being asked"; else pass "installing Raah does not change the home screen"; fi
+tap "Raah settings"; tap "Home screen"; tap "Make Raah the home screen"; sleep 2; shot 07-choose-home
+adb shell cmd package set-home-activity $PKG/.HomeAlias >/dev/null; adb shell input keyevent 3; sleep 2
+if home_now | grep -q "$PKG"; then pass "Raah can be the home screen"; else fail "home is $(home_now)"; fi
+
+key_off_on; wait_front "waking plays the welcome" WelcomeActivity 12; shot 08-welcome
+sleep 6; wait_front "the welcome closes by itself" HomeActivity 4
+adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 3
+key_off_on; wait_front "the welcome also plays over another app" WelcomeActivity 12
+sleep 6; wait_front "then that app is back" com.android.settings 4
+adb shell input keyevent 3; sleep 2
+tap "All apps"; sleep 1; shot 09-apps; expect "the original home is in All apps" "Original home|Launcher|Quickstep" "$(ui)"
+adb shell input keyevent 3; sleep 2
+
+# Open an app after the welcome: Settings plays the part of Open Headunit.
+tap "Raah settings"; tap "Your apps"
+B=$(ui | grep -oE 'text="(Choose an app|[^"]*\(change\))"[^>]*bounds="[^"]*"' | tail -1 | grep -oE '[0-9]+' | tail -4 | xargs)
+read -r x1 y1 x2 y2 <<< "$B"; adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2)); sleep 2
+tap "Settings"; tap "Welcome"; tap "Settings"
+expect "an app can be chosen to open by itself" 'autostart">headunit' "$(prefs)"
+adb shell input keyevent 3; sleep 2; key_off_on; sleep 6; wait_front "the chosen app opens after the welcome" com.android.settings 10
+adb shell input keyevent 3; sleep 2; tap "Raah settings"; tap "Welcome"; tap "Stay on Raah"
+
+MEM=$(adb shell dumpsys meminfo $PKG | grep -m1 -E "TOTAL" | grep -oE '[0-9]+' | head -1)
+note "Memory in use ${MEM} KB (limit 150000)"
+if [ "${MEM:-999999}" -lt 150000 ]; then pass "memory under 150 MB"; else fail "memory under 150 MB"; fi
+
+echo "Restarting the emulator"
+adb logcat -d > "$OUT/logcat-1.txt"
+adb shell sync; adb reboot; sleep 10; wait_boot; sleep 15
+adb root >/dev/null 2>&1; sleep 2; adb wait-for-device
+adb logcat -d > "$OUT/logcat-2.txt"
+expect "the welcome plays after a full start" "WelcomeActivity" "$(cat "$OUT/logcat-2.txt")"
+wait_front "Raah is the home screen after a full start" HomeActivity 10; shot 10-after-restart
+expect "the settings survive a restart" 'accent">zafran' "$(prefs)"
+
+sleep 8; adb logcat -c; adb shell am crash $PKG; sleep 5
+same_home "after a crash the original home is back"; shot 11-after-crash
+adb shell am start -W -n $PKG/.HomeActivity >/dev/null; sleep 3
+tap "Raah settings"; tap "Home screen"; expect "the crash is explained" "stepped aside" "$(ui)"
+tap "Make Raah the home screen"; sleep 2; adb shell cmd package set-home-activity $PKG/.HomeAlias >/dev/null; sleep 9
+for i in 1 2 3; do adb shell am force-stop $PKG; sleep 1; adb shell am start -n $PKG/.HomeActivity >/dev/null; sleep 3; done
+same_home "after three failed starts the original home is back"
+tap "Raah settings"; tap "Home screen"; tap "Make Raah the home screen"; sleep 2; adb shell cmd package set-home-activity $PKG/.HomeAlias >/dev/null
+adb shell am start -n $PKG/.HomeActivity >/dev/null; sleep 3
+tap "Raah settings"; tap "Home screen"; tap "Put the original home screen back"; sleep 2
+same_home "the put-back button restores the original home"
+adb uninstall $PKG >/dev/null; sleep 4
+same_home "uninstalling leaves the original home screen"
+
+adb logcat -d > "$OUT/logcat-3.txt"; cat "$OUT"/logcat-?.txt > "$OUT/logcat.txt"; rm -f "$OUT"/logcat-?.txt
+# Our deliberate crash is labelled by Android as "shell-induced". Any other crash of this app is a failure.
+if unexpected_crashes "$OUT/logcat.txt" > "$OUT/crash.txt"; then
+  fail "the app crashed"; note "$(head -20 "$OUT/crash.txt" | tr '\n' '~')"
+else pass "no unexpected crashes"; fi
+echo "::notice title=Raah on Android 9::${SUMMARY}Failures: $FAILS"
+exit $((FAILS > 0))

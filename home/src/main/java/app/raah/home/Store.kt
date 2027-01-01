@@ -1,0 +1,52 @@
+package app.raah.home
+
+import android.content.Context
+import android.content.SharedPreferences
+import java.io.File
+
+/**
+ * All settings. Written to disk at once, because the unit may lose power without warning.
+ * Nothing here ever holds a position.
+ */
+object Store {
+    private fun prefs(c: Context): SharedPreferences = c.applicationContext.getSharedPreferences("raah", Context.MODE_PRIVATE)
+
+    fun get(c: Context, key: String): String? = prefs(c).getString(key, null)
+    fun get(c: Context, key: String, fallback: String): String = prefs(c).getString(key, null) ?: fallback
+
+    /** commit() rather than apply(): it returns only when the value is on disk. */
+    fun put(c: Context, vararg pairs: Pair<String, String?>) {
+        val e = prefs(c).edit()
+        pairs.forEach { (k, v) -> e.putString(k, v) }
+        e.commit()
+    }
+
+    fun on(c: Context, key: String, fallback: Boolean) = get(c, key)?.let { it == "1" } ?: fallback
+    fun putOn(c: Context, key: String, value: Boolean) = put(c, key to if (value) "1" else "0")
+    fun int(c: Context, key: String, fallback: Int) = get(c, key)?.toIntOrNull() ?: fallback
+
+    // ---- the settings themselves
+    fun setupDone(c: Context) = on(c, "setup.done", false)
+    fun name(c: Context) = get(c, "name", "Moiz")
+    fun plate(c: Context) = get(c, "plate", "")
+    fun body(c: Context) = CarBody.byKey(get(c, "car.body"))
+    fun paint(c: Context) = int(c, "car.paint", 0).coerceIn(CarPaints.indices)
+    fun rim(c: Context) = int(c, "car.rim", 0).coerceIn(0, CarArt.RIMS.size - 1)
+    fun photo(c: Context): File? = photoFile(c).takeIf { on(c, "car.photo", false) && it.exists() }
+    fun photoFile(c: Context) = File(c.filesDir, "car.png")
+    fun accent(c: Context) = Accent.byKey(get(c, "accent"))
+    fun nightMode(c: Context) = NightMode.values().find { it.name == get(c, "night") } ?: NightMode.AUTO
+    fun headlightSwitch(c: Context) = on(c, "night.headlights", true)
+    fun lite(c: Context) = on(c, "lite", true)
+    fun welcome(c: Context) = on(c, "welcome", true)
+    fun welcomeAfter(c: Context) = int(c, "welcome.after", 0)
+    /** "chime", "own" or "off". */
+    fun sound(c: Context) = get(c, "sound", "chime")
+    fun soundFile(c: Context) = File(c.filesDir, "sound.pcm")
+    /** "off", "music" or "headunit". */
+    fun autoStart(c: Context) = get(c, "autostart", "off")
+
+    fun trip(c: Context) = Trip(get(c, "trip.m")?.toDoubleOrNull() ?: 0.0, get(c, "trip.s")?.toDoubleOrNull() ?: 0.0)
+    fun saveTrip(c: Context, t: Trip) = put(c, "trip.m" to t.metres.toString(), "trip.s" to t.seconds.toString())
+    fun lastAlive(c: Context) = get(c, "alive")?.toLongOrNull() ?: 0L
+}

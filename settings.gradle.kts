@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "Raah"
 include(":app")
+include(":home")

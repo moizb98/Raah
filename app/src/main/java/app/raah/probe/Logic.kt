@@ -88,6 +88,13 @@ class GpsStats {
     }
 }
 
+/** The Android version that belongs to an API level, whatever name the unit shows. */
+fun androidNameFor(api: Int): String = when {
+    api <= 27 -> "8"
+    api <= 31 -> "${api - 19}"
+    else -> "${api - 20}"
+}
+
 // ---------------------------------------------------------------- event log and start-up analysis
 
 /** One log line. [elapsedMs] counts from power-on including sleep; [uptimeMs] stops while asleep. */

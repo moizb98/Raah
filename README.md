@@ -2,10 +2,10 @@
 
 A personal Android home-screen app for one car head unit. Offline, no ads, no accounts.
 
-**Now: Phase 0, "Raah Test".** A test app that finds out what the head unit can do.
+**Now: Phase 1, the core home screen.**
 
-- [Install it](docs/INSTALL.md)
-- [Test checklist for the car](docs/CHECKLIST.md)
+- [Install Raah](docs/INSTALL.md) and [check it in the car](docs/CHECKLIST-RAAH.md)
 - [What changed](CHANGELOG.md)
+- Phase 0: [test checklist](docs/CHECKLIST.md) for Raah Test, the app that found out what the unit can do
 
-The app is in `app/`. GitHub builds the APK on every push (`.github/workflows/build.yml`).
+Raah is in `home/`, Raah Test is in `app/`. GitHub builds both APKs on every push (`.github/workflows/build.yml`).

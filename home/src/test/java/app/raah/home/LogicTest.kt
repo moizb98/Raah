@@ -1,0 +1,90 @@
+package app.raah.home
+
+import org.junit.Assert.*
+import org.junit.Test
+import java.time.OffsetDateTime
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
+
+class LogicTest {
+    private fun at(s: String) = OffsetDateTime.parse(s).toInstant().toEpochMilli()
+    private fun near(want: String, got: Long) = assertTrue("$want but was ${java.time.Instant.ofEpochMilli(got)}", abs(at(want) - got) < 4 * 60_000)
+    private val lat = 31.52
+    private val lon = 74.36
+
+    @Test fun `sunrise and sunset in Lahore at any hour of the same day`() {
+        for (h in listOf("00:30", "06:00", "12:00", "18:00", "23:30")) {
+            val winter = sunTimes(at("2027-01-01T$h:00+05:00"), lat, lon)!!
+            near("2027-01-01T07:01:00+05:00", winter.rise); near("2027-01-01T17:11:00+05:00", winter.set)
+            val summer = sunTimes(at("2027-06-21T$h:00+05:00"), lat, lon)!!
+            near("2027-06-21T04:59:00+05:00", summer.rise); near("2027-06-21T19:11:00+05:00", summer.set)
+        }
+    }
+
+    @Test fun `night follows the sun, the headlights and the owner's choice`() {
+        val noon = at("2027-01-01T12:00:00+05:00"); val evening = at("2027-01-01T19:00:00+05:00"); val early = at("2027-01-01T05:00:00+05:00")
+        fun n(m: NightMode, t: Long, lights: Boolean = false) = isNight(m, t, lat, lon, lights)
+        assertFalse(n(NightMode.AUTO, noon)); assertTrue(n(NightMode.AUTO, evening)); assertTrue(n(NightMode.AUTO, early))
+        assertTrue(n(NightMode.AUTO, noon, true)); assertFalse(n(NightMode.DAY, evening, true)); assertTrue(n(NightMode.NIGHT, noon))
+        assertNull(sunTimes(at("2027-06-21T12:00:00+00:00"), 80.0, 0.0))
+    }
+
+    @Test fun `headlights are recognised from the values measured in the car`() {
+        assertTrue(headlightsOn(76, 255)); assertFalse(headlightsOn(255, 255)); assertFalse(headlightsOn(200, 255)); assertFalse(headlightsOn(-1, 255))
+    }
+
+    @Test fun `trip adds only good readings`() {
+        var t = Trip()
+        repeat(3600) { t = t.plus(50 / 3.6, 1000, 7.0) }
+        assertEquals(50_000.0, t.metres, 1.0); assertEquals(3600.0, t.seconds, 0.01)
+        assertEquals(t, t.plus(20.0, 60_000, 7.0)); assertEquals(t, t.plus(20.0, 1000, 200.0)); assertEquals(t, t.plus(20.0, -5, 7.0))
+        assertEquals("standing still adds time, not distance", t.metres, t.plus(0.4, 1000, 7.0).metres, 0.0)
+    }
+
+    @Test fun `speed is never invented`() {
+        assertNull(shownSpeed(null, 0)); assertNull(shownSpeed(10.0, 5000)); assertEquals(0, shownSpeed(0.5, 100)); assertEquals(60, shownSpeed(16.67, 900))
+    }
+
+    @Test fun `texts`() {
+        assertEquals("12.3", distanceText(12_345.0)); assertEquals("124", distanceText(123_700.0)); assertEquals("100", distanceText(99_960.0))
+        assertEquals("1 h 05", durationText(3900.0)); assertEquals("59 min", durationText(3599.0)); assertEquals("4:38", clockText(278_000))
+        assertEquals("N", compass(355f)); assertEquals("SW", compass(225f)); assertEquals("Good evening", greeting(2))
+        assertEquals("Moiz", cleanName("  Moiz  ")); assertEquals("LEB 12-345", cleanPlate("leb  12-345!"))
+    }
+
+    @Test fun `start-up decisions`() {
+        assertNull(offMinutes(0, 5)); assertNull("clock went back", offMinutes(10_000_000, 5)); assertEquals(10L, offMinutes(1, 600_001))
+        assertTrue(welcomeDue(true, 60, null)); assertFalse(welcomeDue(true, 60, 59)); assertTrue(welcomeDue(true, 0, 0)); assertFalse(welcomeDue(false, 0, 99))
+        assertTrue(newTripDue(120)); assertFalse(newTripDue(30)); assertFalse(newTripDue(null))
+    }
+
+    @Test fun `the empty session on this unit is never chosen over Bluetooth`() {
+        val empty = SessionInfo("com.hcn.bluetoothservice", false, false)
+        val bt = SessionInfo("com.android.bluetooth", false, true)
+        val usb = SessionInfo("com.hcn.AutoMediaPlayer", true, true)
+        assertEquals(1, pickSession(listOf(empty, bt))); assertEquals(2, pickSession(listOf(empty, bt, usb)))
+        assertEquals(1, pickSession(listOf(empty, bt.copy(hasTitle = false)))); assertEquals(-1, pickSession(listOf(empty)))
+    }
+
+    @Test fun `quiet and loud sounds end up equally loud, without distortion`() {
+        fun tone(a: Double) = ShortArray(44100) { (a * 32767 * sin(2 * PI * 440 * it / 44100)).toInt().toShort() }
+        val quiet = tone(0.03); val loud = tone(0.98)
+        evenOut(quiet, 44100); evenOut(loud, 44100)
+        assertEquals(levelDb(quiet), levelDb(loud), 1.0)
+        val spiky = ShortArray(44100) { if (it % 4410 == 0) 30000 else 400 }
+        evenOut(spiky, 44100); assertTrue(spiky.maxOf { abs(it.toInt()) } <= 29001)
+        assertEquals("ends in silence", 0, loud.last().toInt() / 400)
+        evenOut(ShortArray(0), 44100); evenOut(ShortArray(100), 44100)
+    }
+
+    @Test fun `twelve cars, each with sensible proportions`() {
+        assertEquals(12, CarBody.values().size); assertEquals(12, CarBody.values().map { it.key }.toSet().size)
+        for (b in CarBody.values()) {
+            assertTrue(b.label, b.rear - b.wheel > 0 && b.front + b.wheel < b.length)
+            assertTrue(b.label, b.glassX <= b.roofRear && b.roofRear < b.roofFront && b.roofFront < b.cowlX && b.cowlX < b.length)
+            assertTrue(b.label, b.nose < b.cowl && b.cowl < b.height)
+        }
+        assertTrue(Accent.values().size >= 5)
+    }
+}

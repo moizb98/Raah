@@ -55,27 +55,42 @@ jobs:
             echo "::error::RAAH_KEYSTORE_BASE64 was not copied completely. Paste the whole long line again."; exit 1; }
           ./gradlew --no-daemon assembleRelease
           mkdir -p out
+          cp home/build/outputs/apk/release/home-release.apk out/raah.apk
           cp app/build/outputs/apk/release/app-release.apk out/raah-test.apk
 
       - name: Confirm it was signed with the right key
         run: |
           set -euo pipefail
           SIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
-          FOUND="$("$SIGNER" verify --print-certs out/raah-test.apk | grep -m1 'SHA-256 digest' | awk '{print $NF}')"
-          if [ "$FOUND" != "$(tr -d '[:space:]' < signing-cert.sha256)" ]; then
-            echo "::error::The APK was signed with a different key ($FOUND). It would not install over earlier versions."
-            exit 1
-          fi
-          echo "::notice::Signed APK ready: version 0.1.${{ github.run_number }}, $(stat -c %s out/raah-test.apk) bytes"
+          for f in raah raah-test; do
+            FOUND="$("$SIGNER" verify --print-certs "out/$f.apk" | grep -m1 'SHA-256 digest' | awk '{print $NF}')"
+            if [ "$FOUND" != "$(tr -d '[:space:]' < signing-cert.sha256)" ]; then
+              echo "::error::$f.apk was signed with a different key ($FOUND). It would not install over earlier versions."
+              exit 1
+            fi
+          done
+          echo "::notice::Signed APK ready: Raah 0.2.${{ github.run_number }}, $(stat -c %s out/raah.apk) bytes"
 
+      - uses: actions/upload-artifact@v5
+        with:
+          name: raah-apk
+          path: out/raah.apk
+          if-no-files-found: error
       - uses: actions/upload-artifact@v5
         with:
           name: raah-test-apk
           path: out/raah-test.apk
           if-no-files-found: error
 
-  # Runs the app on a pretend Android 11 head unit: 1280 x 720, 2 GB RAM. This is not the real unit.
+  # Runs each app on a pretend head unit: 1280 x 720, 2 GB RAM. This is not the real unit.
+  # Raah itself runs on Android 9, which the real unit turned out to have.
   emulator:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 28, build: ":home:assembleDebug", script: scripts/home-test.sh, results: home-results }
+          - { api: 30, build: ":app:assembleDebug", script: scripts/emulator-test.sh, results: emulator-results }
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -90,17 +105,17 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - run: ./gradlew --no-daemon assembleDebug
+      - run: ./gradlew --no-daemon ${{ matrix.build }}
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 30
+          api-level: ${{ matrix.api }}
           arch: x86_64
           ram-size: 2048M
           disable-animations: false
           emulator-options: -skin 1280x720 -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: bash scripts/emulator-test.sh
+          script: bash ${{ matrix.script }}
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: emulator-results
-          path: emulator-results
+          name: ${{ matrix.results }}
+          path: ${{ matrix.results }}

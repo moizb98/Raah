@@ -29,19 +29,10 @@ object DeviceProbe {
     @Suppress("DEPRECATION")
     private fun refresh(c: Context) = display(c).refreshRate
 
-    /** Cheap units sometimes claim a newer Android than they run, so look for a class that arrived in Android 11. */
+    /** Cheap units sometimes show a newer Android name than they run. The API level decides what really works. */
     private fun versionLooksReal(): String {
-        val has30 = try {
-            Class.forName("android.view.WindowInsetsController")
-            true
-        } catch (_: ClassNotFoundException) {
-            false
-        }
-        return when {
-            has30 && Build.VERSION.SDK_INT >= 30 -> "Yes, Android 11 parts are present"
-            !has30 && Build.VERSION.SDK_INT < 30 -> "Yes"
-            else -> "NO, the claimed version and the real parts do not match"
-        }
+        val real = androidNameFor(Build.VERSION.SDK_INT)
+        return if (Build.VERSION.RELEASE.substringBefore('.') == real) "Yes" else "NO, API ${Build.VERSION.SDK_INT} is really Android $real"
     }
 
     @Suppress("DEPRECATION")

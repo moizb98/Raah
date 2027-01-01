@@ -1,0 +1,21 @@
+# Raah: what to check in the car
+
+**Stay parked, handbrake on, in the open air.** About 15 minutes, plus one night. Try Raah as a normal app first, and make it the home screen last.
+
+| | Check | What should happen |
+|---|---|---|
+| ☐ | Finish the setup | Your car, name and colours appear on the home screen |
+| ☐ | **Music** (most important): play, pause, next, previous, five times each | Every press works within about 3 seconds. Title and artist are right |
+| ☐ | Headlights on, then off, in daytime | Night colours, then day colours, within about 3 seconds |
+| ☐ | Open Radio, BT Music and Open Headunit from Raah | Each opens, and the Home button brings you back |
+| ☐ | Raah settings > Home screen > Make Raah the home screen | The Home button opens Raah |
+| ☐ | Foot on the brake, select reverse, also during the welcome | The camera appears as before |
+| ☐ | Steering-wheel buttons and radio | They work as before |
+| ☐ | Key off 1 minute, then on. Time it with a watch | The welcome plays. Note the seconds to the first picture and to the sound |
+| ☐ | The same after 10 minutes, and after a night | The same. Note whether the trip started again after the night |
+| ☐ | Your own photo and your own sound from a USB stick | The stick is listed. If not, copy the files to internal storage first |
+| ☐ | A normal drive, **without touching Raah** | Speed and trip look right. Compare the distance with the car's own trip meter |
+
+**If something goes wrong:** Raah settings > Home screen > **Put the original home screen back**. Your original home is also always at the top of All apps. If Raah crashes, it steps aside by itself. As a last resort, uninstall Raah in Android settings > Apps.
+
+**Send back:** what failed, your times, and a photo of anything that looks wrong.
