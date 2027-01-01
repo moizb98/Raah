@@ -38,7 +38,11 @@ object Store {
     fun nightMode(c: Context) = NightMode.values().find { it.name == get(c, "night") } ?: NightMode.AUTO
     fun headlightSwitch(c: Context) = on(c, "night.headlights", true)
     /** Off unless chosen. With it, moving things are drawn half as often and nothing slides in. */
-    fun lite(c: Context) = on(c, "lite", false)
+    /** On unless the owner wants moving scenery, or Raah was closed unexpectedly (see Guard). */
+    fun lite(c: Context) = on(c, "lite", true)
+    /** Everything the owner can choose that shows on the home screen. Values that Raah itself keeps are left out. */
+    fun choices(c: Context): Int = prefs(c).all.filterKeys { k -> OWN.none { k.startsWith(it) } }.hashCode() * 31 + photoFile(c).lastModified().hashCode()
+    private val OWN = listOf("mark", "trip.", "guard.", "boot.", "voice.", "sound", "welcome", "sport", "best", "brightness", "chime", "fuel.", "service", "setup.", "autostart", "speed.match")
     /** The owner's own Yaris on the road. A drawing or a photo can take its place. */
     fun yaris(c: Context) = on(c, "car.mine", true) && photo(c) == null
     fun welcome(c: Context) = on(c, "welcome", true)

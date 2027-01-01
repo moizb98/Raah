@@ -6,8 +6,9 @@
 |---|---|---|
 | ☐ | Finish the setup | Your car, name and colours appear on the home screen |
 | ☐ | **Music** (most important): play, pause, next, previous, five times each | Every press works within about 3 seconds. Title and artist are right |
-| ☐ | Home screen while a passenger looks on a drive | The road moves with the car and stops with it, without jerks. If it is not smooth, switch on Raah settings > Theme > Lite mode |
-| ☐ | Play a song and watch the home screen, parked | Waves of light run smoothly along both edges of the road, and sink when you pause. Then read the "Moving pictures" line in Raah settings > Car log |
+| ☐ | Open and close five apps from the home screen, with a song playing | Each app opens without a wait, Raah comes back at once, and Android does not ask for the home app again. If it does, photograph Raah settings > Car log |
+| ☐ | Park under the open sky for three minutes | Below the speed, "Waiting for GPS. Sees 7" or similar, and then 0 km/h |
+| ☐ | Only if you switch Lite mode off: play a song and watch the home screen, parked | Waves of light run smoothly along both edges of the road, and sink when you pause. Then read the "Moving pictures" line in Raah settings > Car log |
 | ☐ | Raah settings > Welcome > Hear the words, without internet | A voice says your words. If it says that the unit could not make a voice, send the Car log |
 | ☐ | Tap the cassette while a song plays, then "Let Raah judge" | After about 10 seconds a mood lights up, or Raah says that this unit does not let it hear the music |
 | ☐ | Headlights on, then off, in daytime | The screen dims and shows night colours, then day colours, within about 3 seconds |

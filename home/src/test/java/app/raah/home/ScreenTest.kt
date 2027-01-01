@@ -209,6 +209,35 @@ class ScreenTest {
 
     @Test @Config(qualifiers = "w640dp-h696dp-land-mdpi") fun `home in split-screen`() { music(); val a = home(); shot(a, "home-split"); check(a, "split") }
 
+    @Test fun `coming back shows the same home at once and only a change builds it again`() {
+        val ctl = Robolectric.buildActivity(HomeActivity::class.java).setup()
+        fun root() = ctl.get().findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+        fun away() { ctl.pause().stop(); ctl.restart().start().resume() }
+        val first = root()
+        Drive.newTrip(c); Store.put(c, "trip.m" to "50", "boot.handled" to "9"); away()
+        assertSame("nothing the owner sees has changed", first, root())
+        Store.put(c, "plate" to "LEC 77"); away()
+        assertNotSame(first, root())
+    }
+
+    @Test fun `a closing without a message is noticed and calms the home screen`() {
+        Store.put(c, "lite" to "0"); HomeChoice.offer(c, true)
+        Guard.shown(c, true); Guard.shown(c, false); Guard.lookBack(c)
+        assertFalse("leaving the screen is normal", Store.lite(c))
+        Guard.shown(c, true); Guard.lookBack(c)
+        assertTrue(Store.lite(c)); assertTrue(HomeChoice.offered(c))
+        assertTrue(Journal.read(c).any { "closed while it was on the screen (1)" in it })
+        repeat(2) { Guard.shown(c, true); Guard.lookBack(c) }
+        assertFalse("the unit's own home takes over", HomeChoice.offered(c))
+        Guard.shown(c, false)
+    }
+
+    @Test fun `GPS says what it is waiting for`() {
+        assertEquals("No GPS signal yet", Drive.waiting())
+        Drive.onLocationChanged(android.location.Location("gps").apply { latitude = 31.5; longitude = 74.3; elapsedRealtimeNanos = android.os.SystemClock.elapsedRealtimeNanos() })
+        assertEquals("GPS found, no speed yet", Drive.waiting())
+    }
+
     @Test fun `all twelve cars`() {
         val look = Look(true, Accent.FEROZA.colour(true))
         val b = Bitmap.createBitmap(1560, 1180, Bitmap.Config.ARGB_8888)

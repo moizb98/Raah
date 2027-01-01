@@ -68,14 +68,57 @@ object Drive : LocationListener {
             // As in the car test. Asking for one per second would drop the second half of a double reading.
             lm(c).requestLocationUpdates(LocationManager.GPS_PROVIDER, 0L, 0f, this, Looper.getMainLooper())
             listening = true
+            watchSky(c, true)
             trace { "listening" }
         } catch (_: Exception) {
             // Some units switch GPS off completely; the speed card then says so.
         }
     }
 
+    // ---- what GPS is doing while there is no speed yet
+
+    private var satellites = 0
+    private var used = 0
+    private var since = 0L
+    private var told = false
+    private val sky = object : android.location.GnssStatus.Callback() {
+        override fun onSatelliteStatusChanged(s: android.location.GnssStatus) {
+            satellites = (0 until s.satelliteCount).count { s.getCn0DbHz(it) > 0 }
+            used = (0 until s.satelliteCount).count { s.usedInFix(it) }
+        }
+    }
+
+    /** Says what is missing, so that a weak signal is not mistaken for a fault. */
+    fun waiting(): String {
+        val l = location
+        return when {
+            l != null && !l.hasSpeed() && age(l) < 5000 -> "GPS found, no speed yet"
+            satellites > 0 -> "Waiting for GPS. Sees $satellites"
+            else -> "No GPS signal yet"
+        }
+    }
+
+    /** One line in the car log when GPS works, or after two minutes without it. Never the position. */
+    private fun tell(found: Boolean) {
+        if (told || since == 0L) return
+        val s = (SystemClock.elapsedRealtime() - since) / 1000
+        if (!found && s < 120) return
+        told = true
+        app?.let { Journal.add(it, if (found) "GPS found after $s s, $used satellites" else "No GPS position after $s s. Satellites heard: $satellites") }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun watchSky(c: Context, on: Boolean) {
+        try {
+            if (on) lm(c).registerGnssStatusCallback(sky, Handler(Looper.getMainLooper())) else lm(c).unregisterGnssStatusCallback(sky)
+        } catch (_: Exception) {
+            // Then only the number of satellites is missing.
+        }
+        satellites = 0; used = 0; told = false; since = if (on) SystemClock.elapsedRealtime() else 0
+    }
+
     fun pause(c: Context) {
-        if (listening) lm(c).removeUpdates(this)
+        if (listening) { lm(c).removeUpdates(this); watchSky(c, false) }
         trace { "paused" }
         listening = false
         save(c)
@@ -86,7 +129,7 @@ object Drive : LocationListener {
         if (loaded && trip != saved) { Store.saveTrip(c, trip); saved = trip }
     }
 
-    fun saveSometimes(c: Context) { if (SystemClock.elapsedRealtime() - lastSaved > 10_000) save(c) }
+    fun saveSometimes(c: Context) { tell(false); if (SystemClock.elapsedRealtime() - lastSaved > 10_000) save(c) }
 
     private fun age(l: Location) = (SystemClock.elapsedRealtimeNanos() - l.elapsedRealtimeNanos) / 1_000_000
 
@@ -110,6 +153,7 @@ object Drive : LocationListener {
         val before = reading
         trace { "gap ${before?.let { (l.elapsedRealtimeNanos - it.elapsedRealtimeNanos) / 1_000_000 }} ms, age ${age(l)} ms, speed ${if (l.hasSpeed()) l.speed else null}, accuracy ${l.accuracy}" }
         location = l
+        if (!told) tell(true)
         if (!l.hasSpeed()) return
         reading = l
         watchers.toList().forEach { it(l) }

@@ -1,5 +1,15 @@
 # Changelog
 
+## After the first drive with 0.2.38
+
+- The home screen rests. The scenery is one finished picture, drawn without the graphics chip, so other apps get the whole unit. The moving road and the waves with the music come back if you switch Lite mode off in Raah settings > Theme. Lite mode is on at first again.
+- Coming back to Raah shows the same screen at once. Before, it was built again every time, and the list of apps was read again while you waited.
+- Moving pictures stop the moment another app opens over Raah.
+- If Raah is closed without a message while it is on the screen, it notes that in the car log and goes back to Lite mode. After three times in a day it steps aside for the unit's own home screen.
+- The car log notes when the home screen did not answer for three seconds, and where it was busy.
+- GPS: the speed now says how many satellites it hears while it waits. The car log notes how long GPS took.
+- Voice: if the unit cannot make the welcome's voice, the settings say why and have a button to the unit's speech settings.
+
 The sections down to "Offline map of Pakistan" arrive together in 0.2.38.
 
 ## New look - the living road

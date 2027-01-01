@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Opens and closes other apps many times with Raah as the home screen and music playing, and looks for crashes and delays.
-# Usage: stress.sh <apk> <name>. Needs one running emulator.
+# Usage: stress.sh <apk> <name> <lite: 1 or 0>. Needs one running emulator.
 set -uo pipefail
-OUT=stress-results; mkdir -p "$OUT"; APK=$1; NAME=$2; PKG=app.raah.home; BAD=0
+OUT=stress-results; mkdir -p "$OUT"; APK=$1; NAME=$2; LITE=${3:-1}; PKG=app.raah.home; BAD=0
 say() { echo "[$NAME] $1"; }
 adb root >/dev/null 2>&1; sleep 2; adb wait-for-device
 adb shell wm density 160; adb shell settings put secure location_mode 3
@@ -11,7 +11,7 @@ say "abi $(adb shell getprop ro.product.cpu.abi), heap limit $(adb shell getprop
 for p in ACCESS_FINE_LOCATION READ_EXTERNAL_STORAGE; do adb shell pm grant $PKG android.permission.$p; done
 adb shell cmd notification allow_listener $PKG/$PKG.MediaAccessService
 OWNER=$(adb shell stat -c %u /data/data/$PKG)
-adb shell "mkdir -p /data/data/$PKG/shared_prefs; echo '<map><string name=\"setup.done\">1</string></map>' > /data/data/$PKG/shared_prefs/raah.xml; chown -R $OWNER:$OWNER /data/data/$PKG/shared_prefs; restorecon -R /data/data/$PKG"
+adb shell "mkdir -p /data/data/$PKG/shared_prefs; echo '<map><string name=\"setup.done\">1</string><string name=\"lite\">$LITE</string></map>' > /data/data/$PKG/shared_prefs/raah.xml; chown -R $OWNER:$OWNER /data/data/$PKG/shared_prefs; restorecon -R /data/data/$PKG"
 adb shell pm enable $PKG/$PKG.HomeAlias; adb shell cmd package set-home-activity $PKG/.HomeAlias
 # A long quiet tone as the song, played by the emulator's own music app.
 python3 -c "
@@ -19,6 +19,7 @@ import wave,math,struct
 w=wave.open('/tmp/song.wav','w');w.setparams((1,2,8000,0,'NONE','x'))
 w.writeframes(b''.join(struct.pack('<h',int(900*math.sin(i/9))) for i in range(8000*900)));w.close()"
 adb push /tmp/song.wav /sdcard/Music/song.wav >/dev/null
+for p in READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE; do adb shell pm grant com.android.music android.permission.$p 2>&1 | head -2; done
 adb shell am start -W -a android.intent.action.VIEW -d file:///sdcard/Music/song.wav -t audio/x-wav >/dev/null 2>&1; sleep 5
 say "player: $(adb shell dumpsys media_session | grep -E 'state=PlaybackState|description=' | head -3 | tr '\n' ' ')"
 adb logcat -c; adb logcat -b events -c
@@ -43,6 +44,12 @@ for i in $(seq 1 "${ROUNDS:-40}"); do
 done
 say "opening Settings, ms:$OPEN"; say "back to Raah, ms:$BACK"
 say "memory after: $(adb shell dumpsys meminfo $PKG | grep -E 'TOTAL|Graphics:|Native Heap:|Java Heap:|Activities:' | tr -s ' ' | tr '\n' ';')"
+# The kind of closing that gives an app no chance to say anything, as a fault in a graphics driver does.
+adb shell input keyevent 3; sleep 3; adb shell cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN | tail -1 | sed "s/^/[$NAME] home before the forced closing: /"
+adb shell kill -SEGV "$(adb shell pidof $PKG)"; sleep 8
+adb exec-out screencap -p > "$OUT/$NAME-closed.png"
+adb shell cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN | tail -1 | sed "s/^/[$NAME] home after the forced closing: /"
+adb shell am start -W -n $PKG/.HomeActivity >/dev/null 2>&1; sleep 3
 say "events:"; adb logcat -b events -d | grep -E "am_crash|am_anr|am_kill|am_proc_died" | grep -i raah | head -20
 say "log:"; adb logcat -d | grep -E "FATAL|Fatal signal|Abort message|Clearing package preferred|ANR in|OpenGLRenderer|Skipped [0-9]+ frames|OutOfMemory|has died|#[0-9]+ pc" | head -60
 say "car log: $(adb shell cat /data/data/$PKG/files/journal.txt 2>/dev/null | tail -15)"

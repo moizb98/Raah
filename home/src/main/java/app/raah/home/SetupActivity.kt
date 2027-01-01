@@ -209,8 +209,8 @@ class SetupActivity : Activity() {
         switch("Follow headlights", "night.headlights", true)
         head("Dim at night", "Darkens Raah's own screens after sunset or with the headlights, if the unit has not dimmed already.")
         switch("Dim at night", "night.dim", true)
-        head("Lite mode", "Draws the moving road half as often and leaves out the sliding. Use it if the screen is not smooth.")
-        switch("Lite mode", "lite", false)
+        head("Lite mode", "The scenery stands still, which is the lightest for the unit. Switch it off for a moving road and waves with the music. If Raah closes by itself, it switches Lite mode on again.")
+        switch("Lite mode", "lite", true)
     }
 
     private fun welcomePage(c: LinearLayout) = with(c) {
@@ -229,8 +229,11 @@ class SetupActivity : Activity() {
                 Voice.State.READY -> "The voice is ready. It is stored on the unit and needs no internet."
                 Voice.State.WORKING -> "Making the voice now."
                 Voice.State.NOT_MADE -> "Tap Hear the words to make the voice."
-                Voice.State.NOT_AVAILABLE -> "This unit could not make a voice. An English voice must be installed under Text-to-speech in the unit's settings."
+                Voice.State.NOT_AVAILABLE -> "This unit could not make a voice (${Store.get(a, "voice.why", "reason not known")}). It needs a speech app with an English voice. Or record the words on your phone and use them below as My sound."
             }, 18f, ui.look.soft))
+            if (speak && Voice.state(a) == Voice.State.NOT_AVAILABLE) addView(ui.button("Open the unit's speech settings") {
+                if (!Apps.tryStart(a, Intent("com.android.settings.TTS_SETTINGS"))) toast("This unit has no speech settings")
+            }, LinearLayout.LayoutParams(ui.dp(420), WRAP_CONTENT))
             head("Travel dua", "Shown for 4 seconds after the welcome, in Arabic and English, without sound.")
             switch("Travel dua", "welcome.dua", true)
             head("When to play it")

@@ -118,16 +118,19 @@ class Motion(private val view: View, private val lite: Boolean, private val step
 
     init { view.addOnAttachStateChangeListener(this) }
 
+    /** Without the focus another app is opening over Raah, and then it must have the whole unit to itself. */
+    private fun seen() = view.isAttachedToWindow && view.windowVisibility == View.VISIBLE && view.hasWindowFocus()
+
     /** Also call this when the view comes back into sight. */
     fun wake() {
-        if (running || !Moving.allowed || !view.isAttachedToWindow || view.windowVisibility != View.VISIBLE) return
+        if (running || !Moving.allowed || !seen()) return
         running = true
         last = SystemClock.uptimeMillis()
         Choreographer.getInstance().postFrameCallback(this)
     }
 
     override fun doFrame(now: Long) {
-        if (!view.isAttachedToWindow || view.windowVisibility != View.VISIBLE) { running = false; return }
+        if (!seen()) { running = false; return }
         if (!Moving.skip(view.context, now, lite)) {
             val t = SystemClock.uptimeMillis()
             val more = step(((t - last) / 1000f).coerceIn(0f, 0.1f))
@@ -146,7 +149,7 @@ class Motion(private val view: View, private val lite: Boolean, private val step
  * With [open] the dial has no plate: only its scale stands in the sky, in this colour.
  *
  * The round speed dial. The needle moves like a real one, and a mark shows the speed chosen for the chime. */
-class DialView(c: Context, private val accent: Int, lite: Boolean, private val open: Int = 0) : View(c) {
+class DialView(c: Context, private val accent: Int, private val lite: Boolean, private val open: Int = 0) : View(c) {
     private var target = 0f
     private var at = 0f
     private var push = 0f
@@ -168,8 +171,10 @@ class DialView(c: Context, private val accent: Int, lite: Boolean, private val o
     /** [kmh] is null when the speed is not known: the needle then rests and turns grey. */
     fun show(kmh: Int?, chime: Int) {
         val t = (kmh ?: 0).coerceIn(0, TOP).toFloat()
-        if (t == target && chime == limit && known == (kmh != null)) return
+        // The needle may have been stopped half-way, when another app came over Raah.
+        if (t == target && chime == limit && known == (kmh != null)) { if (at != target) motion.wake(); return }
         target = t; limit = chime; known = kmh != null
+        if (lite) return settle()
         invalidate()
         motion.wake()
     }
@@ -311,9 +316,10 @@ class CassetteView(c: Context, private val accent: Int, private val lite: Boolea
 
     fun show(playing: Boolean, positionMs: Long?, lengthMs: Long?) {
         val s = if (positionMs != null && lengthMs != null && lengthMs > 0) (positionMs / lengthMs.toFloat()).coerceIn(0f, 1f) else 0.5f
-        if (s != share) { share = s; if (!this.playing) invalidate() }
+        // In Lite mode the reels stand still, and the tape moves on in small steps.
+        if (s != share && (!lite || abs(s - share) > 0.01f)) { share = s; if (lite || !this.playing) invalidate() }
         this.playing = playing
-        if (playing) motion.wake()
+        if (playing && !lite) motion.wake()
     }
 
     /** For the tests: turns the reels without a clock. */
