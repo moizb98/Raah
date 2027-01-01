@@ -8,6 +8,7 @@ The sections down to "Offline map of Pakistan" arrive together in the first vers
 - Round speed dial with a moving needle and a mark at your chime speed. The trip is painted on a milestone, and the live map and Directions are on a motorway sign.
 - A cassette with the song on its label. The reels turn while music plays, and the tape winds on with the song.
 - New music screen: large cassette on a night road, with a calm or an energetic mood. Choose the mood once and Raah remembers it for that song. "Let Raah judge" listens to the unit's own sound, if the unit allows it.
+- The song is light along the road: waves in your colour run along both edges on the home screen, and below the cassette on the music screen. They follow play, pause and the mood, not the beat, and sink to a thin line when the music stops.
 - Welcome: the headlights come on in the dark, then your own words, shown and spoken. Write them in Settings > Welcome. The voice is made once on the unit, without internet. Then the travel dua for 4 seconds, in silence.
 - The colours have English names. Your chosen colour stays.
 - Settings > Your car: "My Yaris", a drawing or your own photo. The twelve drawings are unchanged.

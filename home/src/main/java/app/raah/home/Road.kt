@@ -18,8 +18,10 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.sin
 
 /** Light on the road. Dusk covers the minutes around sunset and around sunrise. */
@@ -73,6 +75,86 @@ object RoadCamera {
     }
 
     fun size(metres: Double, distance: Double) = (metres * F / distance).toFloat()
+}
+
+/**
+ * The song as light along one edge of the road: a bright line on the ground with waves standing on it. It follows play,
+ * pause and the mood, not the beat, because most units do not let an app hear the music.
+ *
+ * Everything that depends on the camera is worked out once, for narrow upright slices of the picture, so that each new
+ * picture only stretches one small bitmap many times.
+ */
+class Wave private constructor(private val seed: Float, private val tall: Float, line: Wave.() -> Int) {
+    private val n: Int
+    private val sx = FloatArray(MOST)
+    private val sy = FloatArray(MOST)
+    /** Pixels for one metre, and the place along the road. */
+    private val metre = FloatArray(MOST)
+    private val along = FloatArray(MOST)
+    /** Waves that look equally wide near and far, otherwise the near ones are too wide to be seen as waves. */
+    private val phase = FloatArray(MOST)
+    private val crest = FloatArray(MOST)
+    private val box = RectF()
+
+    init { n = line() }
+
+    /** [t] runs on with the music and [power] goes from 0, a resting line, to 1. */
+    fun draw(c: Canvas, light: Bitmap, paint: Paint, line: Paint, t: Float, power: Float, strength: Float) {
+        for (i in 1 until n) {
+            val x = along[i]; val u = phase[i]
+            val far = (1 - (x - 90) / 170).coerceIn(0f, 1f)
+            // Low in front, so that no wave stands under the car.
+            val low = ((x + 4f) / 3.5f).coerceIn(0.08f, 1f)
+            val wave = (0.8f + 0.5f * sin(u * 0.35f - t * 3.1f + seed) * sin(u * 0.13f + t * 1.7f + seed * 2) + 0.25f * sin(u * 0.9f - t * 5f)) / 1.5f
+            val high = (0.05f + tall * power * low * wave) * metre[i]
+            val left = min(sx[i - 1], sx[i]); val right = max(sx[i - 1], sx[i])
+            // A wide faint veil, and a shorter bright one in it.
+            paint.alpha = (strength * far * 150 * (0.35f + 0.65f * power)).toInt()
+            box.set(left, sy[i] - high, right, sy[i]); c.drawBitmap(light, null, box, paint)
+            paint.alpha = (strength * far * 235 * (0.35f + 0.65f * power)).toInt()
+            box.set(left, sy[i] - high * 0.5f, right, sy[i]); c.drawBitmap(light, null, box, paint)
+            // The same light on the road surface.
+            paint.alpha = (strength * far * 80 * power).toInt()
+            box.set(left, sy[i] + high * 0.55f, right, sy[i]); c.drawBitmap(light, null, box, paint)
+            line.alpha = (strength * far * (110 + 145 * power)).toInt().coerceAtMost(255)
+            line.strokeWidth = (0.07f * metre[i]).coerceIn(1.5f, 9f)
+            c.drawLine(sx[i - 1], sy[i - 1], sx[i], sy[i], line)
+            // The top of the wave, so that it reads as one.
+            crest[i] = sy[i] - high * 0.8f
+            if (i > 1 && power > 0) {
+                line.alpha = (strength * far * 170 * power * low).toInt()
+                line.strokeWidth = (0.02f * metre[i]).coerceIn(1.2f, 3.5f)
+                c.drawLine(sx[i - 1], crest[i - 1], sx[i], crest[i], line)
+            }
+        }
+    }
+
+    companion object {
+        private const val MOST = 340
+        private const val SLICE = 5f
+
+        /** Along the road, [y] metres beside the car. */
+        fun road(y: Double, seed: Float, tall: Float) = Wave(seed, tall) {
+            val p = FloatArray(2)
+            var x = -9.0
+            var count = 0
+            while (x < 260 && count < MOST) {
+                val d = RoadCamera.place(x, y, 0.0, p)
+                if (d > 1.5 && p[0] > -20 && p[0] < RoadCamera.WIDE + 20 && p[1] < RoadCamera.HIGH + 160 && (count == 0 || abs(p[0] - sx[count - 1]) >= SLICE)) {
+                    sx[count] = p[0]; sy[count] = p[1]; metre[count] = RoadCamera.size(1.0, d); along[count] = x.toFloat(); phase[count] = (34 * ln(1 + (x + 9) / 4)).toFloat(); count++
+                }
+                x += if (x < 12) 0.01 else 0.05
+            }
+            count
+        }
+
+        /** Straight across the picture at [y], in front of everything on the road. */
+        fun floor(y: Float, seed: Float, tall: Float) = Wave(seed, tall) {
+            val count = (RoadCamera.WIDE / SLICE).toInt() + 2
+            for (i in 0 until count) { sx[i] = (i - 1) * SLICE; sy[i] = y; metre[i] = 100f; along[i] = 50f; phase[i] = i * 0.42f }
+            count
+        }
+    }
 }
 
 /** One tree or bush: where it stands in the repeating stretch of road, and how large it grows. */
@@ -172,11 +254,26 @@ class RoadView(c: Context, val sky: Sky, private val yaris: Boolean, private val
         private set
     private var pace = 0.0
     private var wanted = 0.0
+    /** On the music screen the light lies before the cassette, because the edges of the road are behind it. */
+    var floorLight = false
+    private val waves by lazy { if (floorLight) listOf(Wave.floor(672f, 0f, 1.25f)) else listOf(Wave.road(LEFT_EDGE, 0f, 1.3f), Wave.road(RIGHT_EDGE, 1.3f, 2.8f)) }
+    /** Bright at the foot and gone at the top. */
+    private val beam by lazy { Bitmap.createBitmap(1, 64, Bitmap.Config.ARGB_8888).also { for (i in 0..63) it.setPixel(0, i, Color.argb((255 * (i / 63.0).pow(1.6)).toInt(), 255, 255, 255)) } }
+    private val beams = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val edge = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var tune = 0f
+    private var power = 0f
+    private var playing = false
+    private var lively = false
     private val motion = Motion(this, lite) { dt ->
+        power += ((if (!playing) 0f else if (lively) 1f else 0.68f) - power) * min(1f, dt * 2.2f)
+        if (!playing && power < 0.01f) power = 0f
+        // Runs on without an end; the waves are slow sines, so a day of music does no harm to them.
+        tune += dt * if (lively) 0.9f else 0.5f
         pace += (wanted - pace) * min(1.0, dt * 1.4)
         if (wanted == 0.0 && pace < 0.05) pace = 0.0
         travelled += pace * dt
-        pace > 0
+        pace > 0 || playing || power > 0
     }
 
     init {
@@ -204,6 +301,21 @@ class RoadView(c: Context, val sky: Sky, private val yaris: Boolean, private val
         if (wanted > 0) motion.wake()
     }
 
+    /** The song as light along the road, in the owner's [colour]. It sinks to a thin line when the music stops. */
+    fun music(play: Boolean, mood: Mood, colour: Int) {
+        if (edge.color or OPAQUE != colour or OPAQUE) {
+            edge.color = colour
+            beams.colorFilter = PorterDuffColorFilter(colour, PorterDuff.Mode.MULTIPLY)
+            invalidate()
+        }
+        lively = mood == Mood.ENERGETIC
+        playing = play
+        if (play || power > 0) motion.wake()
+    }
+
+    /** For the tests: the waves at [t], without a clock. */
+    fun sing(t: Float) { tune = t; power = if (!playing) 0f else if (lively) 1f else 0.68f; invalidate() }
+
     /** For the tests, which have no clock of their own. */
     fun roll(metres: Double) { travelled += metres; invalidate() }
 
@@ -224,6 +336,7 @@ class RoadView(c: Context, val sky: Sky, private val yaris: Boolean, private val
             mark.style = Paint.Style.FILL
             for (x in floatArrayOf(a, b)) { mark.color = sky.posts; c.drawRect(x - 6, top, x + 6, 366f, mark); mark.color = Color.argb(70, 255, 255, 255); c.drawRect(x - 4, top, x - 1, 366f, mark) }
         }
+        if (beams.colorFilter != null) for (w in waves) w.draw(c, beam, beams, edge, tune, power, if (sky == Sky.DAY) 1f else 0.9f)
         if (milestone) c.drawBitmap(stone, 0f, 320f, smooth)
         if (car != null && wheels != null) {
             c.drawBitmap(car, CAR_X, CAR_Y, smooth)
@@ -308,6 +421,9 @@ class RoadView(c: Context, val sky: Sky, private val yaris: Boolean, private val
 
     companion object {
         private const val BARRIER = -10.55
+        private const val LEFT_EDGE = 1.9
+        private const val RIGHT_EDGE = -9.1
+        private const val OPAQUE = 0xFF000000.toInt()
         private const val AIR = 24
         private const val STEP = 22.0
         private val LANES = doubleArrayOf(-1.75, -5.4)

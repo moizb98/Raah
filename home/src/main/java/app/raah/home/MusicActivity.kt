@@ -69,7 +69,7 @@ class MusicActivity : Activity() {
         window.statusBarColor = Color.rgb(8, 11, 15); window.navigationBarColor = Color.rgb(8, 11, 15)
         val lite = Store.lite(this)
         tape = CassetteView(this, Store.accent(this).colour(false), lite)
-        road = RoadView(this, Sky.NIGHT, false, "", lite).apply { milestone = false }
+        road = RoadView(this, Sky.NIGHT, false, "", lite).apply { milestone = false; floorLight = true }
         lights = RoadLights(this, lite, road) { tape.lamp = it }
         title = ui.text("", 40f).apply { typeface = Type.signBold; maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
         artist = ui.oneLine(ui.text("", 30f, Color.rgb(214, 224, 232))).apply { typeface = Type.sign }
@@ -139,6 +139,7 @@ class MusicActivity : Activity() {
         val mood = known?.mood ?: Mood.CALM
         tape.mood = mood
         lights.show(mood, playing)
+        road.music(playing, if (Drive.moving()) Mood.CALM else mood, ui.look.accent)
         // Only when it changes: a new background every second would keep the screen busy for nothing.
         if (calm.isSelected != (known?.mood == Mood.CALM) || energetic.isSelected != (known?.mood == Mood.ENERGETIC)) {
             ui.choose(calm, known?.mood == Mood.CALM)

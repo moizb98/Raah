@@ -432,7 +432,10 @@ class HomeActivity : Activity() {
         bar?.show(s?.positionMs, s?.lengthMs, s?.canSeek ?: false)
         tape?.show(playing, s?.positionMs, s?.lengthMs)
         tape?.contentDescription = "Music. ${title.text}. Opens the music screen."
-        tape?.mood = Moods.of(this, s?.title, s?.artist)?.mood ?: Mood.CALM
+        val mood = Moods.of(this, s?.title, s?.artist)?.mood ?: Mood.CALM
+        tape?.mood = mood
+        // On the move the waves keep to their slow pace.
+        road?.let { it.music(playing, if (Drive.moving()) Mood.CALM else mood, Store.accent(this).colour(it.sky != Sky.DAY)) }
     }
 
     private fun playPause() {

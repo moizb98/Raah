@@ -116,7 +116,7 @@ class ScreenTest {
     }
 
     /** Needle and wheels where they belong, as there is no clock here to move them. */
-    private fun still(a: Activity) { settle(); all(a.window.decorView).forEach { if (it is DialView) it.settle(); if (it is RoadView) it.roll(3.0) } }
+    private fun still(a: Activity) { settle(); all(a.window.decorView).forEach { if (it is DialView) it.settle(); if (it is RoadView) { it.roll(3.0); it.sing(2f) } } }
 
     private fun home() = Robolectric.buildActivity(HomeActivity::class.java).setup().get()
     private fun texts(a: Activity) = all(a.findViewById(android.R.id.content)).filterIsInstance<TextView>().map { it.text.toString() }
@@ -174,15 +174,24 @@ class ScreenTest {
         assertTrue(Journal.read(c).toString(), Journal.read(c).any { "Moving pictures: 25 a second, so Raah shows half as many" in it })
     }
 
+    @Test fun `the song is light along the road`() {
+        for (sky in Sky.values()) {
+            val v = RoadView(c, sky, true, "LEB 123", false)
+            v.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY)); v.layout(0, 0, 1280, 720)
+            v.music(true, Mood.ENERGETIC, Store.accent(c).colour(sky != Sky.DAY)); v.sing(2f)
+            shot(v, "waves-${sky.name.lowercase()}")
+        }
+    }
+
     private fun musicScreen() = Robolectric.buildActivity(MusicActivity::class.java).setup().get()
 
     @Test fun `the music screen and the moods it remembers`() {
         music()
         val a = musicScreen()
-        all(a.window.decorView).forEach { if (it is RoadLights) it.roll(70f); if (it is CassetteView) it.turn(40f) }
+        all(a.window.decorView).forEach { if (it is RoadLights) it.roll(70f); if (it is RoadView) it.sing(2f); if (it is CassetteView) it.turn(40f) }
         shot(a, "music-calm"); check(a, "music")
         assertTrue(texts(a).toString(), "Anuv Jain" in texts(a) && "Choose how this song feels. Raah remembers it." in texts(a))
-        tap(a, "Energetic"); shot(a, "music-energetic"); check(a, "music energetic")
+        tap(a, "Energetic"); all(a.window.decorView).forEach { if (it is RoadView) it.sing(2f) }; shot(a, "music-energetic"); check(a, "music energetic")
         assertEquals(Moods.Known(Mood.ENERGETIC, true), Moods.of(c, "Arz Kiya Hai | Coke Studio Bharat", "Anuv Jain"))
         Moods.save(c, "Arz Kiya Hai | Coke Studio Bharat", "Anuv Jain", Mood.CALM, false)
         assertEquals("a guess never replaces a choice", Mood.ENERGETIC, Moods.of(c, "arz kiya hai | coke studio bharat", "anuv jain")!!.mood)
