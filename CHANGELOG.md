@@ -1,6 +1,6 @@
 # Changelog
 
-The sections down to "Offline map of Pakistan" arrive together in the first version after 0.2.17.
+The sections down to "Offline map of Pakistan" arrive together in 0.2.38.
 
 ## New look - the living road
 
