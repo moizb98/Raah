@@ -85,7 +85,7 @@ data class TurnNow(val step: Step?, val distance: String, val title: String, val
             val a = Guide.ahead()
             val note = Guide.note(c)
             val name = Guide.goal?.name ?: ""
-            if (a == null || note.isNotEmpty()) return TurnNow(null, "", name, a?.let { "${timeLeft(it.seconds)} · ${turnDistance(it.left)}" } ?: "", "", note)
+            if (a == null || note.isNotEmpty()) return TurnNow(null, "", name, "", "", note)
             return TurnNow(a.step, turnDistance(a.metres), if (a.step.turn == Turn.ARRIVE) name else a.step.title(), "${timeLeft(a.seconds)} · ${turnDistance(a.left)}", a.then?.then() ?: "", "")
         }
     }

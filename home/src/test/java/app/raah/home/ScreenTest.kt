@@ -655,10 +655,24 @@ class ScreenTest {
         end(); assertTrue(Guide.active); mapShot(a, "guide-end"); end(); assertFalse(Guide.active)
     }
 
+    @Test fun `standing beside the road finds nothing new, and a place without a road is not called reached`() {
+        at(31.5102, 74.3441, 48f); Guide.start(c, Guide.Goal("Field", "", Spot.of(31.5880, 74.3107))); val r = Guide.route!!
+        fun stand(lat: Double, lon: Double, acc: Float = 7f) { SystemClock.sleep(1000); Guide.reading(c, Location("gps").apply { latitude = lat; longitude = lon; speed = 0f; accuracy = acc; elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos() }) }
+        repeat(40) { stand(31.5120, 74.3400) }; assertSame(r, Guide.route); assertEquals("", Guide.note(c))
+        repeat(12) { stand(31.5120, 74.3400, 90f) }; assertEquals("Waiting for GPS", Guide.note(c))
+        at(31.5102, 74.3441, 48f)
+        // In the Cholistan desert, far from any road.
+        val dune = (0..60).map { Spot.of(28.60, 71.5 + it * 0.02) }.first { Guide.start(c, Guide.Goal("Dune", "", it)); Guide.on && Guide.route!!.end.metresTo(it) > 300 }
+        val way = Guide.route!!; near(way, way.metres).let { (x, y, _) -> stand(x, y); repeat(3) { stand(x, y) } }
+        // The car jumped there, so a new way may have been found first.
+        Guide.route?.let { near(it, it.metres).let { (x, y, _) -> repeat(3) { stand(x, y) } } }
+        assertEquals(Guide.State.ARRIVED, Guide.state); assertTrue(Guide.note(c), "Nearest road" in Guide.note(c)); assertEquals(listOf(23), Talk.asked.last()); assertEquals("Dune", Guide.goal?.name); assertTrue(dune.metresTo(way.end) > 300)
+    }
+
     @Test fun `every phrase is in the recording`() {
         val b = java.nio.ByteBuffer.wrap(File("src/main/assets/turns.pcm").readBytes()).order(java.nio.ByteOrder.LITTLE_ENDIAN)
         for (t in Turn.values()) for (far in listOf(0, 200, 500, 1000, 2000)) { val n = Talk.samples(b, Talk.clips(Step(t, 0.0, null, 0, 2), far)); assertTrue("$t $far", n.size in 8000..80_000 && n.any { kotlin.math.abs(it.toInt()) > 20_000 }) }
-        assertEquals(23, b.getInt(8))
+        assertEquals(25, b.getInt(8)); assertEquals(listOf(24), Talk.clips(Step(Turn.ROUNDABOUT, 0.0, null, 0, 7), 0))
     }
 
     @Test fun `the map by day and from far away, and without GPS`() {

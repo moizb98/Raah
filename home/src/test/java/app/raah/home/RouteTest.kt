@@ -39,10 +39,20 @@ class RouteTest {
         assertEquals("Roundabout, 3rd exit", r.steps[2].words); assertEquals("MM Alam Road", r.steps[2].onto)
     }
 
+    @Test fun `a way that begins behind the car says so`() {
+        val r = go(liberty, airport); val i = (1 until r.size).first { r.reached[it] >= 15 }
+        val along = Math.toDegrees(Math.atan2((r.points[2 * i] - r.points[0]).toDouble(), -(r.points[2 * i + 1] - r.points[1]).toDouble()))
+        val near = ways.near(liberty, 60.0).first(); val back = ((if (kotlin.math.abs((near.direction - along + 540).mod(360.0) - 180) < 90) near.direction + 180 else near.direction)).mod(360.0).toFloat()
+        val q = Route.find(ways, liberty, back, airport)!!; val j = (1 until q.size).first { q.reached[it] >= 15 }
+        val goes = Math.toDegrees(Math.atan2((q.points[2 * j] - q.points[0]).toDouble(), -(q.points[2 * j + 1] - q.points[1]).toDouble()))
+        assertEquals(kotlin.math.abs((goes - back + 540).mod(360.0) - 180) > 120, q.steps[0].turn == Turn.UTURN && q.steps[0].at == 20.0)
+    }
+
     @Test fun `two turns close together are told as one`() {
         fun s(t: Turn, at: Double, angle: Int) = Step(t, at, "x", angle)
         assertEquals(listOf(Turn.UTURN), Route.tidy(listOf(s(Turn.RIGHT, 100.0, 88), s(Turn.RIGHT, 115.0, 92))).map { it.turn })
         assertEquals(emptyList<Turn>(), Route.tidy(listOf(s(Turn.LEFT, 100.0, -60), s(Turn.RIGHT, 110.0, 62))).map { it.turn })
+        assertEquals("a crossing with an offset", listOf(Turn.LEFT, Turn.RIGHT), Route.tidy(listOf(s(Turn.LEFT, 100.0, -80), s(Turn.RIGHT, 120.0, 82))).map { it.turn })
         assertEquals(listOf(Turn.LEFT, Turn.RIGHT), Route.tidy(listOf(s(Turn.LEFT, 100.0, -90), s(Turn.RIGHT, 200.0, 90))).map { it.turn })
     }
 

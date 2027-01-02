@@ -168,7 +168,8 @@ class MapActivity : Activity() {
         val a = Guide.ahead()
         val name = Guide.goal?.name ?: ""
         if (guideName.text.toString() != name) guideName.text = name
-        val s = if (a == null) Guide.note(this) else "${timeLeft(a.seconds)}, ${turnDistance(a.left)}. There at about ${Guide.arrival(this, a)}, without traffic"
+        val doing = Guide.note(this)
+        val s = if (a == null || doing.isNotEmpty()) doing else "${timeLeft(a.seconds)}, ${turnDistance(a.left)}. There at about ${Guide.arrival(this, a)}, without traffic"
         if (guideNote.text.toString() != s) guideNote.text = s
     }
     private fun show(v: View, on: Boolean) { val to = if (on) View.VISIBLE else View.GONE; if (v.visibility != to) v.visibility = to }
@@ -368,7 +369,7 @@ class MapActivity : Activity() {
         wayFor = p
         Guide.preview(this, p.at) { r ->
             if (chosen !== p || isDestroyed) return@preview
-            wayNote = if (r == null) "No way by road found" else "${turnDistance(r.metres)}, about ${timeLeft(r.seconds)} without traffic"
+            wayNote = if (r == null) "No way by road found" else "${turnDistance(r.metres)}, about ${timeLeft(r.seconds)} without traffic" + r.end.metresTo(p.at).let { if (it > Guide.NEAR) ", then ${turnDistance(it)} without a road" else "" }
             map.preview = r
             if (r != null && go) map.showAll(r)
             showDistance(p)

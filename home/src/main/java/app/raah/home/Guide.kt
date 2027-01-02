@@ -23,6 +23,8 @@ object Guide {
     class Ahead(val step: Step, val metres: Double, val then: Step?, val left: Double, val seconds: Double)
 
     private const val KEY = "guide.goal"
+    /** A place this close to the road counts as reached, in metres. */
+    const val NEAR = 150.0
     private const val FRESH_NS = 10_000_000_000L
     /** After this long without the car, the drive is another one. */
     private const val FORGET_MS = 6 * 3600_000L
@@ -45,6 +47,9 @@ object Guide {
     private var savedAt = 0L
     private var resumed = false
     private var arrivedAt = 0L
+    private var usedAt = 0L
+    /** How far the place is from the end of the road. */
+    private var gap = 0.0
     private val main = Handler(Looper.getMainLooper())
 
     // ---- the road file
@@ -144,17 +149,23 @@ object Guide {
         if (l.hasAccuracy() && l.accuracy > 60) return
         val here = Spot.of(l.latitude, l.longitude)
         if (resumed) { resumed = false; if (here.metresTo(g.at) < 400) return clear(c, State.OFF) }
+        usedAt = now
         if (now - savedAt > 600_000) save(c)
         val f = follower
         if (f == null) return seek(c, here, g, now)
         val speed = if (l.hasSpeed()) l.speed.toDouble() else 0.0
-        if (f.reading(here, Drive.heading(), speed, if (l.hasAccuracy()) l.accuracy.toDouble() else 15.0)) { searching = true; return seek(c, here, g, now) }
+        if (f.reading(here, Drive.heading(), speed, if (l.hasAccuracy()) l.accuracy.toDouble() else 15.0)) {
+            // Parked away from the road, such as at a petrol station, there is nothing to find again.
+            if (speed < 1.5) return
+            searching = true
+            return seek(c, here, g, now)
+        }
         searching = false
         at = f.at
         if (f.left < 35 || (f.left < 90 && speed < 1.5)) {
             clear(c, State.ARRIVED)
             arrivedAt = now
-            Talk.arrived(c)
+            Talk.arrived(c, gap <= NEAR)
             Journal.add(c, "Directions: arrived")
             return
         }
@@ -176,7 +187,7 @@ object Guide {
             notBefore = then + if (r == null) 15_000 else 8_000
             if (r == null) { if (route == null) state = State.NO_WAY; return@find }
             if (searching && then - newRouteSaid > 30_000) { newRouteSaid = then; Talk.newRoute(c) }
-            route = r; at = 0.0; follower = Follower(r); voice = Announcer(); searching = false; state = State.ON
+            gap = r.end.metresTo(g.at); route = r; at = 0.0; follower = Follower(r); voice = Announcer(); searching = false; state = State.ON
         }
     }
 
@@ -192,11 +203,11 @@ object Guide {
     /** What is going on while there is no turn to show. */
     fun note(c: Context): String = when (state) {
         State.OFF -> ""
-        State.ARRIVED -> "You have arrived"
+        State.ARRIVED -> if (gap <= NEAR) "You have arrived" else "Nearest road. ${turnDistance(gap)} to go"
         State.NO_WAY -> "No road found to this place"
         State.FINDING -> "Finding the way"
         State.WAITING -> if (!Drive.allowed(c)) "Location not allowed" else if (!Drive.isOn(c)) "Location is off" else "Waiting for GPS"
-        State.ON -> if (searching) "Finding a new way" else if (fresh() == null) "Waiting for GPS" else ""
+        State.ON -> if (searching) "Finding a new way" else if (SystemClock.elapsedRealtime() - usedAt > 10_000) "Waiting for GPS" else ""
     }
 
     /** Closer near a turn, so that the junction can be read. */

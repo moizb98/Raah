@@ -14,7 +14,7 @@ CLIPS = [
     "At the roundabout, take the fourth exit.", "At the roundabout, take the fifth exit.", "At the roundabout, take the sixth exit.",
     "You have arrived.",
     "In 200 metres,", "In 500 metres,", "In 1 kilometre,", "In 2 kilometres,",
-    "You will arrive.", "New route.", "Directions started.",
+    "You will arrive.", "New route.", "Directions started.", "This is the nearest road.", "Roundabout.",
 ]
 
 

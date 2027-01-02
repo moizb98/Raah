@@ -18,6 +18,8 @@ object Talk {
     private const val WILL_ARRIVE = 20
     private const val NEW_ROUTE = 21
     private const val STARTED = 22
+    private const val NEAREST = 23
+    private const val ROUNDABOUT = 24
     private val FAR = mapOf(200 to 16, 500 to 17, 1000 to 18, 2000 to 19)
     private val line = Executors.newSingleThreadExecutor { r -> Thread(r, "talk").apply { isDaemon = true } }
     /** Read when directions start, so that a slow storage cannot make a turn late. Only on the talk thread. */
@@ -30,12 +32,12 @@ object Talk {
 
     /** The phrases for a step that is [far] metres away, or 0 for now. */
     fun clips(s: Step, far: Int): List<Int> {
-        val what = when (s.turn) { Turn.ROUNDABOUT -> 9 + s.exit.coerceIn(1, 6) - 1; Turn.ARRIVE -> if (far == 0) ARRIVED else WILL_ARRIVE; else -> s.turn.ordinal }
+        val what = when (s.turn) { Turn.ROUNDABOUT -> if (s.exit in 1..6) 8 + s.exit else ROUNDABOUT; Turn.ARRIVE -> if (far == 0) ARRIVED else WILL_ARRIVE; else -> s.turn.ordinal }
         return listOfNotNull(FAR[far], what)
     }
 
     fun turn(c: Context, s: Step, far: Int) = say(c, clips(s, far))
-    fun arrived(c: Context) = say(c, listOf(ARRIVED))
+    fun arrived(c: Context, there: Boolean) = say(c, listOf(if (there) ARRIVED else NEAREST))
     fun newRoute(c: Context) = say(c, listOf(NEW_ROUTE))
     fun started(c: Context) = say(c, listOf(STARTED))
 

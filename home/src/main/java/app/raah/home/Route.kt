@@ -25,6 +25,10 @@ class Route(val points: IntArray, val steps: List<Step>, val seconds: Double, pr
     /** Metres from the start to each point. */
     val reached: DoubleArray = DoubleArray(size).also { r -> for (i in 1 until r.size) r[i] = r[i - 1] + hypot((points[2 * i] - points[2 * i - 2]).toDouble(), (points[2 * i + 1] - points[2 * i - 1]).toDouble()) * Ways.metres(points[2 * i + 1].toDouble()) }
     val metres get() = reached[size - 1]
+    /** Where the road ends. The place itself may lie further on. */
+    val end get() = Spot(points[points.size - 2].toDouble(), points[points.size - 1].toDouble())
+    private fun bearing(): Double { val i = (1 until size).first { reached[it] >= 15 || it == size - 1 }; return Math.toDegrees(atan2((points[2 * i] - points[0]).toDouble(), -(points[2 * i + 1] - points[1]).toDouble())) }
+    private fun with(first: Step) = Route(points, listOf(first) + steps.filter { it.at > first.at + 5 }, seconds, times)
 
     fun secondsLeft(at: Double): Double {
         val i = reached.binarySearch(at).let { if (it < 0) -it - 1 else it }.coerceIn(1, size - 1)
@@ -47,7 +51,10 @@ class Route(val points: IntArray, val steps: List<Step>, val seconds: Double, pr
                 all.filter { it.way.kind > 1 }.ifEmpty { all }.take(3)
             }
             if (near.isEmpty() || target.isEmpty()) return null
-            return w.route(near, heading, target)?.let { of(w, it) }
+            return w.route(near, heading, target)?.let { of(w, it) }?.let { r ->
+                // The quickest way may begin behind the car. Without a word about it, the driver would go on the wrong way.
+                if (heading != null && r.metres > 60 && abs(turned(heading.toDouble(), r.bearing())) > 120) r.with(Step(Turn.UTURN, 20.0, null, 180)) else r
+            }
         }
 
         fun of(w: Ways, legs: List<Leg>): Route {
@@ -182,6 +189,8 @@ class Route(val points: IntArray, val steps: List<Step>, val seconds: Double, pr
                 val one = when {
                     abs(whole) in 140..220 && b.angle.sign == s.angle.sign -> Turn.UTURN
                     s.at - b.at > 30 || abs(whole) > 130 -> { out.add(s); continue }
+                    // Left and at once right again: only the smallest bend needs no words. At a crossing with an offset, both do.
+                    b.angle.sign != s.angle.sign && s.at - b.at > 12 -> { out.add(s); continue }
                     abs(whole) >= 45 -> if (whole > 0) Turn.RIGHT else Turn.LEFT
                     abs(whole) >= 25 -> if (whole > 0) Turn.BEAR_RIGHT else Turn.BEAR_LEFT
                     else -> null
