@@ -162,8 +162,18 @@ adb shell am start -W -n $PKG/.MapActivity >/dev/null; sleep 2; tap "Search plac
 adb shell input text "gulbarg"; sleep 3; expect "search works without internet and forgives spelling" 'text="Gulberg"' "$(ui)"; shot 06d-search
 # The name in a result is smaller than the row around it, so tap() would skip it as half-scrolled.
 B=$(ui | grep -oE 'text="Gulberg"[^>]*bounds="[^"]*"' | head -1 | grep -oE '[0-9]+' | tail -4 | xargs)
-read -r x1 y1 x2 y2 <<< "$B"; adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2)); sleep 2; expect "a chosen place offers directions" 'text="Directions"' "$(ui)"; shot 06e-chosen
-adb shell input keyevent 4; sleep 1; adb shell input keyevent 4; sleep 1; adb shell am start -W -n $PKG/.HomeActivity >/dev/null
+read -r x1 y1 x2 y2 <<< "$B"; adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2)); sleep 2; expect "a chosen place offers directions" 'text="Go"' "$(ui)"; shot 06e-chosen
+tap "Go"; sleep 2; expect "directions wait for GPS in the widget" 'Directions to Gulberg' "$(ui)"
+adb shell settings put secure location_providers_allowed +gps; for i in 1 2 3 4 5 6; do fix 20; done
+S=$(ui); expect "the next turn is in the widget" ' to Gulberg' "$S"; expect "with what to do" '(In|Now).*(Turn|Bear|Keep|Take|Make|Roundabout|arrived)' "$S"; shot 06h-guiding
+expect "the place is kept for after a power cut" 'guide.goal">[0-9]+.[0-9]+' "$(prefs)"
+WAYMEM=$(adb shell dumpsys meminfo $PKG | grep -m1 -E "TOTAL" | grep -oE '[0-9]+' | head -1)
+if [ "${WAYMEM:-999999}" -lt 150000 ]; then pass "memory with directions on, ${WAYMEM} KB"; else fail "memory with directions on, ${WAYMEM} KB"; fi
+note "Directions: $(adb shell run-as $PKG cat /data/data/$PKG/files/journal.txt 2>/dev/null | grep -i directions | tail -4 | tr '\n' ' ')"
+adb shell am start -W -n $PKG/.MapActivity >/dev/null; sleep 2; shot 06i-guiding-map; tap "End"; tap "Tap again to end"; sleep 1
+if prefs | grep -q 'guide.goal'; then fail "End ends the directions"; else pass "End ends the directions"; fi
+adb shell settings put secure location_providers_allowed -gps; sleep 1
+adb shell input keyevent 4; sleep 1; adb shell am start -W -n $PKG/.HomeActivity >/dev/null
 adb shell settings put secure location_providers_allowed +gps
 if prefs | grep -qE "74\.35|31\.5"; then fail "position was saved"; else pass "position is never saved"; fi
 

@@ -46,6 +46,7 @@ class ScreenTest {
 
     @Before fun unit() {
         Moving.allowed = false; WelcomeActivity.open = false; AutoPlay.cancel()
+        Guide.inline = true; Guide.end(c)
         // Tests share one process, so forget the position that an earlier test drove to.
         for (f in listOf("location", "reading")) Drive::class.java.getDeclaredField(f).apply { isAccessible = true }.set(null, null)
         listOf("Radio" to "com.hcn.autoradio", "BT Music" to "com.autochips.bluetooth", "Open Headunit" to "com.andrerinas.headunitrevived", "Car Settings" to "com.hcn.autosetting",
@@ -593,10 +594,85 @@ class ScreenTest {
         ((first.parent as View).parent as View).performClick()
         mapShot(a, "map-chosen"); check(a, "chosen")
         assertTrue(Recent.list(c).single().name.startsWith("Badshahi"))
-        button("Directions").performClick()
+        assertTrue("${texts(a)}", texts(a).any { "without traffic" in it }); button("Maps").performClick()
         val sent = shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity
         assertEquals("com.google.android.apps.maps", sent.`package`)
         assertTrue(sent.dataString, sent.dataString!!.startsWith("google.navigation:q=31.5"))
+    }
+
+    private fun near(r: Route, metres: Double): Triple<Double, Double, Float> {
+        val i = (1 until r.size).first { r.reached[it] >= metres || it == r.size - 1 }
+        val t = ((metres - r.reached[i - 1]) / (r.reached[i] - r.reached[i - 1]).coerceAtLeast(0.01)).coerceIn(0.0, 1.0)
+        val x = r.points[2 * i - 2] + (r.points[2 * i] - r.points[2 * i - 2]) * t; val y = r.points[2 * i - 1] + (r.points[2 * i + 1] - r.points[2 * i - 1]) * t
+        val lat = Math.toDegrees(Math.atan(Math.sinh(Math.PI * (1 - 2 * y / WORLD)))); val lon = x / WORLD * 360 - 180
+        return Triple(lat, lon, Math.toDegrees(Math.atan2((r.points[2 * i] - r.points[2 * i - 2]).toDouble(), -(r.points[2 * i + 1] - r.points[2 * i - 1]).toDouble())).toFloat())
+    }
+
+    @Test fun `directions from the search to the door, shown in the widgets`() {
+        music(); at(31.5102, 74.3441, 48f); Store.put(c, "guide.goal" to null)
+        // As the service does it, which these tests do not run.
+        val watch: (Location) -> Unit = { Guide.reading(c, it) }; Drive.watchers.add(watch)
+        val m = Robolectric.buildActivity(MapActivity::class.java).setup().get(); settle()
+        val fort = MapFile.Place(-1, "Badshahi Mosque", "Lahore", 23, Spot.of(31.5880, 74.3107)); Recent.add(c, fort)
+        tap(m, "Search places"); ((all(m.window.decorView).filterIsInstance<TextView>().first { it.text.toString() == "Badshahi Mosque" && it.isShown }.parent as View).parent as View).performClick()
+        mapShot(m, "guide-chosen"); check(m, "chosen with its way")
+        tap(m, "Go"); assertTrue(m.isFinishing); assertTrue(Guide.on); assertEquals(listOf(22), Talk.asked.last())
+        val whole = Guide.route!!
+        val a = home(); mapShot(a, "guide-home"); check(a, "guiding")
+        assertEquals(Widget.TURN, bay(a, Part.MIDDLE).widget); assertEquals(Widget.MAP, bay(a, Part.RIGHT).widget)
+        // A driver who takes every turn.
+        fun drive(r: Route, from: Int, to: Int) { for (d in from until to step 14) { SystemClock.sleep(1000); near(r, d.toDouble()).let { (x, y, h) -> at(x, y, h) } } }
+        val n = (1 until whole.steps.size - 1).first { whole.steps[it].at - whole.steps[it - 1].at > 600 && whole.steps[it].turn in listOf(Turn.LEFT, Turn.RIGHT) }; val first = whole.steps[n].at.toInt()
+        drive(whole, 0, first - 180); shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2)); mapShot(a, "guide-turn")
+        val said = said(a); assertTrue(said, whole.steps[n].words in said && "Badshahi Mosque" in said)
+        assertTrue("${Talk.asked}", Talk.asked.last().size == 2)
+        // The owner swipes the song back. That is theirs to keep.
+        a.let { bay(it, Part.MIDDLE) }.let { b -> assertEquals(Widget.TURN, b.widget) }
+        Store.putWidget(c, Part.MIDDLE, Widget.WIDE); val w = home(); mapShot(w, "guide-wide"); check(w, "guiding, wide map"); assertEquals(Widget.WIDE, bay(w, Part.MIDDLE).widget)
+        val full = Robolectric.buildActivity(MapActivity::class.java).setup().get(); mapShot(full, "guide-map"); check(full, "guiding, full map")
+        tap(full, "Voice is on"); assertFalse(Talk.on(c)); tap(full, "Voice is off"); assertTrue(Talk.on(c))
+        // Past the turn, straight on.
+        val (x, y, h) = near(whole, first - 20.0); val dx = Math.sin(Math.toRadians(h.toDouble())); val dy = Math.cos(Math.toRadians(h.toDouble()))
+        for (i in 1..30) { if (Guide.route !== whole) break; SystemClock.sleep(1000); at(x + dy * i * 14 / 111_000, y + dx * i * 14 / 94_600, h) }
+        assertNotSame("a new way after a missed turn", whole, Guide.route); assertTrue(Guide.on); assertTrue("${Talk.asked}", listOf(21) in Talk.asked)
+        // Power cut, and on again.
+        val goal = Store.get(c, "guide.goal")!!; Guide.end(c); assertNull(Store.get(c, "guide.goal")); Store.put(c, "guide.goal" to goal)
+        Guide.resume(c, System.currentTimeMillis() + 7 * 3600_000L); assertFalse("not the next morning", Guide.active)
+        Store.put(c, "guide.goal" to goal); Guide.resume(c); assertEquals(Guide.State.WAITING, Guide.state)
+        SystemClock.sleep(1000); at(31.5102, 74.3441, 48f); assertTrue(Guide.on)
+        val again = Guide.route!!; drive(again, 0, again.metres.toInt() + 14)
+        assertEquals(Guide.State.ARRIVED, Guide.state); assertEquals(listOf(15), Talk.asked.last()); assertNull(Store.get(c, "guide.goal"))
+        Store.putWidget(c, Part.MIDDLE, Widget.SONG); val b = home(); mapShot(b, "guide-arrived"); SystemClock.sleep(31_000); at(31.5880, 74.3107, 0f)
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
+        assertFalse(Guide.active); assertEquals(Widget.SONG, bay(b, Part.MIDDLE).widget); assertEquals(Widget.MUSIC, bay(b, Part.RIGHT).widget)
+        Drive.watchers.remove(watch)
+    }
+
+    @Test fun `End needs two taps, and there is no way over the sea`() {
+        Store.putWidget(c, Part.MIDDLE, Widget.WIDE); at(31.5102, 74.3441, 48f)
+        Guide.start(c, Guide.Goal("Sea", "", Spot.of(22.0, 64.0))); assertEquals(Guide.State.NO_WAY, Guide.state); val a = home(); mapShot(a, "guide-no-way"); check(a, "no way")
+        fun end() = bay(a, Part.MIDDLE).piece.tap(646f - 385, 68f - 204)
+        end(); assertTrue(Guide.active); mapShot(a, "guide-end"); end(); assertFalse(Guide.active)
+    }
+
+    @Test fun `standing beside the road finds nothing new, and a place without a road is not called reached`() {
+        at(31.5102, 74.3441, 48f); Guide.start(c, Guide.Goal("Field", "", Spot.of(31.5880, 74.3107))); val r = Guide.route!!
+        fun stand(lat: Double, lon: Double, acc: Float = 7f) { SystemClock.sleep(1000); Guide.reading(c, Location("gps").apply { latitude = lat; longitude = lon; speed = 0f; accuracy = acc; elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos() }) }
+        repeat(40) { stand(31.5120, 74.3400) }; assertSame(r, Guide.route); assertEquals("", Guide.note(c))
+        repeat(12) { stand(31.5120, 74.3400, 90f) }; assertEquals("Waiting for GPS", Guide.note(c))
+        at(31.5102, 74.3441, 48f)
+        // In the Cholistan desert, far from any road.
+        val dune = (0..60).map { Spot.of(28.60, 71.5 + it * 0.02) }.first { Guide.start(c, Guide.Goal("Dune", "", it)); Guide.on && Guide.route!!.end.metresTo(it) > 300 }
+        val way = Guide.route!!; near(way, way.metres).let { (x, y, _) -> stand(x, y); repeat(3) { stand(x, y) } }
+        // The car jumped there, so a new way may have been found first.
+        Guide.route?.let { near(it, it.metres).let { (x, y, _) -> repeat(3) { stand(x, y) } } }
+        assertEquals(Guide.State.ARRIVED, Guide.state); assertTrue(Guide.note(c), "Nearest road" in Guide.note(c)); assertEquals(listOf(23), Talk.asked.last()); assertEquals("Dune", Guide.goal?.name); assertTrue(dune.metresTo(way.end) > 300)
+    }
+
+    @Test fun `every phrase is in the recording`() {
+        val b = java.nio.ByteBuffer.wrap(File("src/main/assets/turns.pcm").readBytes()).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        for (t in Turn.values()) for (far in listOf(0, 200, 500, 1000, 2000)) { val n = Talk.samples(b, Talk.clips(Step(t, 0.0, null, 0, 2), far)); assertTrue("$t $far", n.size in 8000..80_000 && n.any { kotlin.math.abs(it.toInt()) > 20_000 }) }
+        assertEquals(25, b.getInt(8)); assertEquals(listOf(24), Talk.clips(Step(Turn.ROUNDABOUT, 0.0, null, 0, 7), 0))
     }
 
     @Test fun `the map by day and from far away, and without GPS`() {

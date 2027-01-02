@@ -34,12 +34,14 @@ import kotlin.math.sin
 enum class Widget(val key: String, val label: String, val round: Boolean) {
     SPEED("speed", "Speed", true), MAP("map", "Map", true), COMPASS("compass", "Compass", true), FUEL("fuel", "Fuel", true),
     SUN("sun", "Sun", true), SERVICE("service", "Service", true), MUSIC("music", "Music", true),
-    SONG("song", "Clock and song", false), GRAPH("graph", "This drive", false), SUNPATH("sunpath", "Sun path", false), WIDE("wide", "Wide map", false);
+    SONG("song", "Clock and song", false), GRAPH("graph", "This drive", false), SUNPATH("sunpath", "Sun path", false), WIDE("wide", "Wide map", false),
+    /** Only while Raah leads the way. It comes and goes by itself, and is never saved. */
+    TURN("turn", "Next turn", false);
 
     companion object {
         /** The next widget for [part] in the direction [step], leaving out the one that the other round part shows. */
         fun next(now: Widget, step: Int, other: Widget?): Widget {
-            val all = values().filter { it.round == now.round && (it == now || it != other) }
+            val all = values().filter { it.round == now.round && (it == now || it != other) && (it != TURN || Guide.active) }
             return all[(all.indexOf(now) + step).mod(all.size)]
         }
     }
@@ -375,7 +377,7 @@ class Bay(private val deck: Deck, val part: Part) : ViewGroup(deck.a) {
 /** All widgets for one part, small and with their real values, in the capsule itself. A tap chooses one. */
 @SuppressLint("ViewConstructor")
 class Gallery(private val deck: Deck, part: Part, now: Widget, other: Widget?, make: (Widget) -> View, private val pick: (Widget?) -> Unit) : ViewGroup(deck.a) {
-    private val all = Widget.values().filter { it.round == part.round }
+    private val all = Widget.values().filter { it.round == part.round && it != Widget.TURN }
     private val minis = all.map { w ->
         object : ViewGroup(deck.a) {
             val wide = w == Widget.WIDE
