@@ -129,7 +129,7 @@ def limits(rules):
         m = (a + b) / 2; here = set()
         for x, y, r in spans:
             when, top = r['when'] or {}, r['max_speed']
-            if not x <= m <= y or not top or when.get('vehicle') or when.get('using'): continue
+            if not x <= m <= y or not top or any(when.get(k) for k in ('vehicle', 'using', 'mode', 'recognized')): continue
             good = top['unit'] == 'km/h' and 20 <= top['value'] <= 120 and top['value'] % 5 == 0 and not when.get('heading') and not when.get('during')
             here.add(top['value'] if good else 0)
         v = here.pop() if len(here) == 1 else 0
