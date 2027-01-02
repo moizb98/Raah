@@ -455,12 +455,17 @@ open class RoadMapView(c: Context, protected val look: Look, private val touchab
     val available get() = !Maps.missing
     val hasPosition get() = car != null
 
+    private val next = Runnable { waiting = false; drawn++; invalidate() }
+    private var waiting = false
+    /** For the tests: how many steps the slide has taken. */
+    internal var drawn = 0; private set
+
     private val tick = object : Runnable {
         override fun run() { step(); main.postDelayed(this, 500) }
     }
 
     override fun onAttachedToWindow() { super.onAttachedToWindow(); gone = false }
-    override fun onDetachedFromWindow() { main.removeCallbacks(tick); gone = true; front = null; spare = null; super.onDetachedFromWindow() }
+    override fun onDetachedFromWindow() { main.removeCallbacks(tick); main.removeCallbacks(next); waiting = false; gone = true; front = null; spare = null; super.onDetachedFromWindow() }
     override fun onWindowVisibilityChanged(v: Int) {
         super.onWindowVisibilityChanged(v)
         main.removeCallbacks(tick)
@@ -659,7 +664,9 @@ open class RoadMapView(c: Context, protected val look: Look, private val touchab
         }
         pin?.let { screen(it).let { (x, y) -> drawPin(c, x, y) } }
         car?.let { screen(it).let { (x, y) -> drawCar(c, x, y) } }
-        if (sliding) postInvalidateDelayed(pace())
+        // Only one next step at a time. Each drawing used to ask for one more, also when something else had caused it, and
+        // while driving they added up until the unit did nothing but draw the map.
+        if (sliding && !waiting) { waiting = true; main.postDelayed(next, pace()) }
     }
 
     protected open fun drawCar(c: Canvas, x: Float, y: Float) {

@@ -233,9 +233,13 @@ if [ "${MEM:-999999}" -lt 150000 ]; then pass "memory under 150 MB"; else fail "
 
 echo "Restarting the emulator"
 adb logcat -d > "$OUT/logcat-1.txt"
-adb shell sync; adb reboot; sleep 10; wait_boot; sleep 15
-adb root >/dev/null 2>&1; sleep 2; adb wait-for-device
-adb logcat -d > "$OUT/logcat-2.txt"
+# Each step says that it is done, because this once stood still for ten minutes.
+timeout 60 adb shell sync || echo "sync did not finish"
+timeout 60 adb reboot || echo "reboot did not answer"; sleep 10
+export -f wait_boot; timeout 240 bash -c wait_boot || { fail "the unit starts again"; timeout 20 adb devices; timeout 20 adb logcat -d | tail -60; }
+echo "Started again"; sleep 15
+timeout 30 adb root >/dev/null 2>&1; sleep 2; timeout 60 adb wait-for-device || echo "adb did not come back"
+timeout 60 adb logcat -d > "$OUT/logcat-2.txt"
 expect "the welcome plays after a full start" "WelcomeActivity" "$(cat "$OUT/logcat-2.txt")"
 wait_front "Raah is the home screen after a full start" 'Home(Activity|Alias)' 10; shot 10-after-restart
 expect "the settings survive a restart" 'accent">zafran' "$(prefs)"

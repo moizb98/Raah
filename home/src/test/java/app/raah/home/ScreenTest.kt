@@ -496,6 +496,19 @@ class ScreenTest {
     private fun at(lat: Double, lon: Double, turn: Float) = Drive.onLocationChanged(Location("gps").apply { latitude = lat; longitude = lon; speed = 15.3f; bearing = turn; accuracy = 7f; elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos() })
     private fun mapShot(a: Activity, name: String): Bitmap { repeat(3) { shot(a, name); settleMap() }; return shot(a, name) }
 
+    @Test fun `the moving map never asks for more and more redraws`() {
+        Store.putWidget(c, Part.MIDDLE, Widget.WIDE); val a = home()
+        val map = all(a.findViewById(android.R.id.content)).filterIsInstance<GlassMap>().first()
+        val canvas = Canvas(Bitmap.createBitmap(map.width, map.height, Bitmap.Config.ARGB_8888)); var before = 0
+        for (i in 0..12) {
+            at(31.51 + i * 0.00014, 74.3441, 0f)
+            // Other moving parts make the map draw too.
+            repeat(10) { map.draw(canvas); shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)) }
+            if (i == 2) before = map.drawn
+        }
+        assertTrue("${map.drawn - before} steps in 10 seconds", map.drawn - before in 5..30)
+    }
+
     @Test fun `the map, its search and a place sent to Google Maps`() {
         at(31.5102, 74.3441, 48f)
         val a = Robolectric.buildActivity(MapActivity::class.java).setup().get()
