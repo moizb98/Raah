@@ -380,7 +380,7 @@ class MusicGauge(deck: Deck) : Gauge(deck, ROUND, ROUND) {
     }
     /** What the finger asks for while the unit has yet to answer, otherwise what the unit says. */
     private fun shown() = held?.takeIf { Volume.busy } ?: v.level.toFloat()
-    private val beat = Beat(this, deck.lite, late = true) { dt ->
+    private val beat = Beat(this, deck.lite) { dt ->
         power += ((if (v.play.playing) 1f else 0f) - power) * min(1f, dt * 2f)
         if (!v.play.playing && power < 0.02f) power = 0f
         angle = (angle + dt * power * if (v.play.lively && !Drive.moving()) 14f else 8f).mod(360f)
@@ -438,8 +438,11 @@ class MusicGauge(deck: Deck) : Gauge(deck, ROUND, ROUND) {
     private companion object { const val FROM = 135f; const val SWEEP = 270f; const val ART = 100f }
 }
 
-/** Slow movement for as long as [step] returns true: ten pictures a second in Lite mode, which is enough and leaves the unit alone. */
-class Beat(private val view: View, private val lite: Boolean, private val late: Boolean = false, private val step: (Float) -> Boolean) : Runnable {
+/**
+ * Slow movement for as long as [step] returns true: six pictures a second in Lite mode. Without the graphics chip most of
+ * the cost is the same for every picture, however little moves in it, so all parts move in the same one.
+ */
+class Beat(private val view: View, private val lite: Boolean, private val step: (Float) -> Boolean) : Runnable {
     private var last = 0L
     private var running = false
 
@@ -448,14 +451,11 @@ class Beat(private val view: View, private val lite: Boolean, private val late: 
         running = true; last = SystemClock.uptimeMillis(); view.postDelayed(this, wait())
     }
 
-    /**
-     * Without the graphics chip, Android draws everything between two moving parts again if both move in the same
-     * picture. So in Lite mode the [late] part moves half a step after the other one.
-     */
+    /** In Lite mode all parts wait for the same moment. */
     private fun wait(): Long {
         if (!lite) return 33
-        val into = (SystemClock.uptimeMillis() + if (late) 50 else 0) % 100
-        return if (into > 75) 200 - into else 100 - into
+        val left = STEP - SystemClock.uptimeMillis() % STEP
+        return if (left < STEP / 4) left + STEP else left
     }
     /** Another app that opens takes the focus away, and then everything rests. */
     private fun seen() = view.isAttachedToWindow && view.hasWindowFocus() && view.isShown
@@ -464,9 +464,11 @@ class Beat(private val view: View, private val lite: Boolean, private val late: 
         running = false
         if (!seen()) return
         val now = SystemClock.uptimeMillis()
-        val more = step(((now - last) / 1000f).coerceIn(0f, 0.15f)); last = now
+        val more = step(((now - last) / 1000f).coerceIn(0f, 0.25f)); last = now
         if (more) { running = true; view.postDelayed(this, wait()) }
     }
+
+    private companion object { const val STEP = 166L }
 }
 
 /** The clock, the date and the song, with waves of light that move while it plays. */
@@ -586,7 +588,7 @@ class GlassMap(private val deck: Deck, private val wide: Boolean) : RoadMapView(
     private val k get() = width / if (wide) WIDE else Gauge.ROUND
     private var shownNote: String? = ""
 
-    init { carHeight = if (wide) 0.68f else 0.64f; smooth = true; pause = if (deck.lite) 150 else 50; tilt = 8f }
+    init { carHeight = if (wide) 0.68f else 0.64f; smooth = true; pause = if (deck.lite) 400 else 50; tilt = 8f }
     override val filled get() = true
 
     override fun onSizeChanged(w: Int, h: Int, oldW: Int, oldH: Int) {

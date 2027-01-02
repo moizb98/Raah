@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Makes the simulated unit as bad as the one in the car: a storage and a system that do not answer for a while, and a busy processor.
 # Shows whether Raah freezes, whether Android closes it, and whether Android then forgets that Raah is the home app.
+# The version of 2 January (dc94a61) is closed in it while the storage stands still, and loses its place as home app.
 # Usage: slow.sh <apk> <name>. Needs one running emulator, /tmp/song.apk, and /tmp/freeze (made from scripts/freeze.c).
 set -uo pipefail
-OUT=slow-results; mkdir -p "$OUT"; APK=$1; NAME=$2; PKG=app.raah.home; DATA=/data/data/$PKG
+OUT=slow-results; mkdir -p "$OUT"; APK=$1; NAME=$2; PKG=app.raah.home; BAD=0; DATA=/data/data/$PKG
 say() { echo "[$NAME] $1"; }
 adb root >/dev/null 2>&1; sleep 2; adb wait-for-device
 adb shell wm density 160; adb shell settings put secure location_mode 3
@@ -27,8 +28,8 @@ begin() { # begin <lite> <middle widget>: a fresh Raah as the home app
 }
 report() {
   sleep 6; P=$(adb shell pidof $PKG)
-  [ "$P" = "$PID" ] && say "RESULT $1: Raah kept running" || say "RESULT $1: Raah was CLOSED ($PID to ${P:-none})"
-  say "RESULT $1: home is now $(home)"
+  if [ "$P" = "$PID" ]; then say "RESULT $1: Raah kept running"; else say "RESULT $1: Raah was CLOSED ($PID to ${P:-none})"; BAD=1; fi
+  H=$(home); say "RESULT $1: home is now $H"; grep -q "$PKG" <<< "$H" || BAD=1
   say "RESULT $1: on screen $(adb shell dumpsys activity activities | grep -m1 mResumedActivity | grep -oE '[a-z.]+/[A-Za-z.]+')"
   adb exec-out screencap -p > "$OUT/$NAME-$1.png"
   adb logcat -b events -d | grep -E "am_crash|am_anr|am_kill|am_proc_died" | grep -i raah | cut -c1-230 | sed "s/^/[$NAME] event: /" | head -6
@@ -62,3 +63,4 @@ for LITE in 1 0; do
   say "busy unit: $(adb logcat -d | grep -cE 'Skipped [0-9]+ frames') notes of skipped frames"
   report "map-busy-$LITE"
 done
+exit $BAD

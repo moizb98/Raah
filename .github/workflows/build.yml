@@ -159,11 +159,9 @@ jobs:
   # A unit whose storage and system sometimes do not answer, as in the car on 2 January 2027.
   slow:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -178,12 +176,6 @@ jobs:
           gcc -m32 -nostdlib -static -ffreestanding -fno-pic -fno-stack-protector -O1 -o /tmp/freeze scripts/freeze.c
           ./gradlew --no-daemon :home:assembleDebug :app:assembleDebug
           cp home/build/outputs/apk/debug/home-debug.apk /tmp/new.apk; cp app/build/outputs/apk/debug/app-debug.apk /tmp/song.apk
-      # The version that was closed in the car, to see that this test finds what happened there.
-      - name: Build the version of the car log
-        run: |
-          git worktree add /tmp/old dc94a61
-          cp settings.gradle.kts /tmp/old/
-          cd /tmp/old && ./gradlew --no-daemon :home:assembleDebug && cp home/build/outputs/apk/debug/home-debug.apk /tmp/old.apk
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 28
@@ -193,7 +185,6 @@ jobs:
           disable-animations: false
           emulator-options: -skin 1280x720 -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
-            bash scripts/slow.sh /tmp/old.apk old
             bash scripts/slow.sh /tmp/new.apk new
       - uses: actions/upload-artifact@v5
         if: always()

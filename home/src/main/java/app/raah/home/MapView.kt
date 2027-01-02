@@ -623,7 +623,7 @@ open class RoadMapView(c: Context, protected val look: Look, private val touchab
         val shift = hypot(b.x - a.x, b.y - a.y) * k
         // The way ahead is turned within two thirds of a second. At the edge of the view one degree is the longest way.
         val turn = Math.toRadians(abs((turnTo - turnFrom + 540f).mod(360f) - 180f).toDouble()) * 1.5 * max(width, height) / 2
-        return (1000 / max(1.0, shift + turn)).toLong().coerceIn(pause, 500)
+        return (1000 / max(1.0, shift + turn)).toLong().coerceIn(pause, maxOf(pause, 500L))
     }
 
     private val land = MapColours(look.night, glass).land

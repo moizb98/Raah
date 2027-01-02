@@ -1,5 +1,17 @@
 # Changelog
 
+## Raah closing by itself, and the jerky map
+
+- The cause: the car log of 2 January shows the unit's storage not answering for 6 seconds, and its system for 25. Raah's screen waited for them. Android closes a home screen that waits longer than 5 seconds, often without a word, and then asks for the home app again.
+- Raah's screen no longer waits. It saves in the background, and asks about music, volume and GPS in the background. A change counts at once, even while the storage is busy. In a power cut the last moments before it can be lost, as before.
+- Raah writes half as often while you drive.
+- The map in the widget is lighter: it moves only when it has something new to show, copies a finished picture while you drive straight, and no longer sways with small errors of the GPS direction. Opening it no longer makes the screen wait for the storage.
+- In Lite mode the waves and the artwork move six times a second, both in the same picture. Measured: without the graphics chip, every picture costs the unit nearly the same, however little moves in it.
+- The car log notes how long the unit needs to paint the map.
+- The car log notes a freeze while it happens, so that the reason is there even if Android closes Raah.
+- New test: a simulated unit whose storage and system stop answering. The version from the car (0.2.47) is closed in it and loses its place as home app. This version goes on.
+- Not proven: why the whole unit restarted. Nothing on a simulated unit repeats that.
+
 ## Volume ring on the real unit
 
 - In the car the ring said "Not available". Raah asked the unit for the new volume at once and gave up if it still told the old one. Now it waits for the answer.
