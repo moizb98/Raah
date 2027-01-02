@@ -191,6 +191,9 @@ class MapColours(night: Boolean, private val glass: Boolean = false) {
     val text = if (night) dark(232, 238, 242) else Color.rgb(28, 36, 42)
     val soft = if (night) dark(163, 180, 190) else Color.rgb(74, 86, 94)
     val sign = Color.rgb(0, 92, 66)
+    /** The route: a blue that no road on the map has. */
+    val way = if (night) Color.rgb(79, 168, 255) else Color.rgb(24, 112, 224)
+    val edgeOfWay = if (night) Color.rgb(6, 16, 28) else Color.WHITE
     val fuel = Color.rgb(214, 120, 30)
     val hospital = Color.rgb(200, 52, 60)
 }
@@ -209,7 +212,7 @@ internal class Painter(private val file: MapFile, private val look: Look, privat
     private val words = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply { textAlign = Paint.Align.CENTER }
     private class Near(val tile: Tile, val x: Double, val y: Double, val size: Double)
 
-    fun draw(b: Bitmap, cam: Camera) {
+    fun draw(b: Bitmap, cam: Camera, route: Route? = null, from: Double = 0.0) {
         val c = Canvas(b)
         c.drawColor(col.land)
         val s = cam.scale(density)
@@ -274,7 +277,39 @@ internal class Painter(private val file: MapFile, private val look: Look, privat
                 stroke(colour, w * 0.62); t.links[kind]?.let { c.drawPath(it, line) }
             }
         }
+        route?.let { way(c, b, cam, s, it, from) }
         labels(c, b, seen, cam, s, a, k)
+    }
+
+    /** The way to go, and a dot at every turn. What lies behind the car, or outside the picture, is left out. */
+    private fun way(c: Canvas, b: Bitmap, cam: Camera, s: Double, r: Route, from: Double) {
+        val p = r.points
+        val reach = hypot(b.width.toDouble(), b.height.toDouble()) / 2 + 30 * density
+        fun x(i: Int) = ((p[2 * i] - cam.at.x) * s).toFloat()
+        fun y(i: Int) = ((p[2 * i + 1] - cam.at.y) * s).toFloat()
+        val line = Path()
+        var lx = Float.NaN; var ly = 0f; var open = false
+        var i = r.reached.binarySearch(from - 30).let { if (it < 0) -it - 2 else it }.coerceIn(0, r.size - 1)
+        while (i < r.size) {
+            val nx = x(i); val ny = y(i)
+            // From far away many points fall on one pixel.
+            if (!lx.isNaN() && i < r.size - 1 && abs(nx - lx) + abs(ny - ly) < 2 * density) { i++; continue }
+            val near = !lx.isNaN() && max(lx, nx) > -reach && min(lx, nx) < reach && max(ly, ny) > -reach && min(ly, ny) < reach
+            if (near) { if (!open) line.moveTo(lx, ly); line.lineTo(nx, ny) }
+            open = near; lx = nx; ly = ny; i++
+        }
+        val w = (if (cam.zoom > 13) 10f else 6f) * density
+        c.save()
+        c.translate(b.width / 2f, b.height / 2f); c.rotate(cam.turn)
+        this.line.color = col.edgeOfWay; this.line.strokeWidth = w + 5 * density; c.drawPath(line, this.line)
+        this.line.color = col.way; this.line.strokeWidth = w; c.drawPath(line, this.line)
+        if (cam.zoom > 13.5) for (t in r.steps) if (t.at > from && t.turn != Turn.ARRIVE) {
+            val n = r.reached.binarySearch(t.at).let { if (it < 0) -it - 1 else it }.coerceAtMost(r.size - 1)
+            if (abs(x(n)) > reach || abs(y(n)) > reach) continue
+            fill.color = col.edgeOfWay; c.drawCircle(x(n), y(n), 8 * density, fill)
+            fill.color = Color.WHITE; c.drawCircle(x(n), y(n), 6 * density, fill)
+        }
+        c.restore()
     }
 
     private fun width(kind: Int, z: Double): Double {
@@ -418,7 +453,7 @@ open class RoadMapView(c: Context, protected val look: Look, private val touchab
     /** Only on the map thread. */
     private val painter by lazy { Maps.file(c)?.let { Painter(it, look, density, glass) } }
     private val main = Handler(Looper.getMainLooper())
-    private class Picture(val bitmap: Bitmap, var camera: Camera)
+    private class Picture(val bitmap: Bitmap, var camera: Camera, val route: Route?)
     private var front: Picture? = null
     private var spare: Bitmap? = null
     private var painting = false
@@ -439,6 +474,11 @@ open class RoadMapView(c: Context, protected val look: Look, private val touchab
     protected var tilt = 4f
     var pin: Spot? = null
         set(v) { field = v; invalidate() }
+    /** A way that is only being looked at. Otherwise the map shows the one that is being driven. */
+    var preview: Route? = null
+        set(v) { field = v; invalidate() }
+    private fun way() = preview ?: Guide.route
+    private var autoZoom = START_ZOOM
     var onMoved: () -> Unit = {}
     var onHold: (Spot) -> Unit = {}
     private var everPlaced = false
@@ -479,6 +519,8 @@ open class RoadMapView(c: Context, protected val look: Look, private val touchab
 
     /** Takes over a new position, if there is one. */
     private fun step() {
+        if (front?.route !== way()) invalidate()
+        Guide.zoom().let { if (it != autoZoom && everPlaced) { autoZoom = it; if (following) { camera = camera.copy(zoom = it); glide(); invalidate() } } }
         val l = Drive.location ?: return
         if (l === seen) return
         seen = l
@@ -491,7 +533,7 @@ open class RoadMapView(c: Context, protected val look: Look, private val touchab
         // GPS directions sway by a few degrees. The map does not sway with them; the arrow shows them.
         val off = abs((-direction - turnTo + 540f).mod(360f) - 180f)
         if (!aheadUp) turnTo = 0f else if (off > 5) turnTo = -direction
-        if (!everPlaced) { everPlaced = true; camera = Camera(to, START_ZOOM, turnTo); turnFrom = turnTo }
+        if (!everPlaced) { everPlaced = true; autoZoom = Guide.zoom(); camera = Camera(to, autoZoom, turnTo); turnFrom = turnTo }
         // A jump, such as the first fix after a tunnel, is not slid over.
         if (!smooth || carFrom!!.metresTo(to) > 200) { carFrom = to; turnFrom = turnTo }
         glide()
@@ -545,6 +587,14 @@ open class RoadMapView(c: Context, protected val look: Look, private val touchab
         onMoved()
     }
 
+    /** All of a route, with room around it for the cards. */
+    fun showAll(r: Route) {
+        val p = r.points
+        var l = p[0]; var t = p[1]; var x = l; var y = t
+        for (i in p.indices step 2) { l = min(l, p[i]); x = max(x, p[i]); t = min(t, p[i + 1]); y = max(y, p[i + 1]) }
+        val fit = min(width * 0.45 / max(1.0, (x - l).toDouble()), height * 0.45 / max(1.0, (y - t).toDouble()))
+        show(Spot((l + x) / 2.0, (t + y) / 2.0), (ln(fit * WORLD / 256 / density) / ln(2.0)).coerceIn(5.2, 16.0))
+    }
     fun show(at: Spot, zoom: Double) { everPlaced = true; following = false; camera = Camera(at, zoom, 0f); invalidate(); onMoved() }
     fun zoomBy(d: Double) { zoomTo(camera.zoom + d, width / 2f, if (following) height * carHeight else height / 2f) }
 
@@ -588,7 +638,7 @@ open class RoadMapView(c: Context, protected val look: Look, private val touchab
         val off = hypot((camera.at.x - p.camera.at.x) * k, (camera.at.y - p.camera.at.y) * k)
         val spareEdge = (min(p.bitmap.width - width, p.bitmap.height - height) / 2f).coerceAtLeast(1f)
         val turned = abs((camera.turn - p.camera.turn + 540f).mod(360f) - 180f)
-        return abs(camera.zoom - p.camera.zoom) > 0.02 || turned > (if (turning) tilt else 0.05f) || off > spareEdge * 0.5
+        return p.route !== way() || abs(camera.zoom - p.camera.zoom) > 0.02 || turned > (if (turning) tilt else 0.05f) || off > spareEdge * 0.5
     }
 
     private fun paintIfNeeded() {
@@ -596,6 +646,8 @@ open class RoadMapView(c: Context, protected val look: Look, private val touchab
         if (front?.let { !stale(it) } == true) return
         painting = true
         val cam = camera
+        val route = way()
+        val done = if (preview == null) Guide.at else 0.0
         val room = (min(width, height) * 0.45f).toInt().coerceAtLeast(40)
         val w = width + room
         val h = height + room
@@ -604,9 +656,9 @@ open class RoadMapView(c: Context, protected val look: Look, private val touchab
         val app = context.applicationContext
         Maps.worker.execute {
             val from = SystemClock.uptimeMillis()
-            val done = try {
+            val made = try {
                 val ready = painter
-                if (ready == null) null else (target ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)).also { ready.draw(it, cam) }
+                if (ready == null) null else (target ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)).also { ready.draw(it, cam, route, done) }
             } catch (e: Exception) {
                 Log.w("RaahMap", "not painted", e)
                 null
@@ -617,9 +669,9 @@ open class RoadMapView(c: Context, protected val look: Look, private val touchab
             Maps.took(app, SystemClock.uptimeMillis() - from, cam.zoom)
             main.post {
                 painting = false
-                if (!gone && done != null) {
+                if (!gone && made != null) {
                     spare = front?.bitmap
-                    front = Picture(done, cam)
+                    front = Picture(made, cam, route)
                     invalidate()
                 } else if (Maps.missing) invalidate()
             }
@@ -687,7 +739,7 @@ open class RoadMapView(c: Context, protected val look: Look, private val touchab
         c.drawPath(arrow, paint)
         paint.style = Paint.Style.FILL
         // Grey when GPS has gone quiet, so that an old position does not look like a live one.
-        paint.color = if (old) look.soft else if (glass) Color.WHITE else look.accent
+        paint.color = if (old) look.soft else if (glass || (look.night && way() != null)) Color.WHITE else look.accent
         c.drawPath(arrow, paint)
         c.restore()
     }

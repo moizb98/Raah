@@ -40,7 +40,7 @@ android {
     }
 
     // The map is read straight out of the APK, which works only if it is stored there uncompressed.
-    androidResources { noCompress += "map" }
+    androidResources { noCompress += listOf("map", "pcm") }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

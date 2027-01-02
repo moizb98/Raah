@@ -4,6 +4,7 @@ Newest first. Your version is the number of the download, such as 0.2.55. Every 
 
 | Version | Date (Pakistan) | In short | In the car |
 |---|---|---|---|
+| Next | | Directions inside Raah, without internet: pick a place, tap Go, and the next turn is in the widget | Not tried yet |
 | 0.2.64 | 2 Jan 2027 | Welcome sound goes on behind the reverse camera, search for the volume control, road speed limits, music starts by itself | Not tried yet |
 | 0.2.55 | 2 Jan 2027 | No more closing by itself, lighter map | No crash on a long drive with several stops. Volume ring still does not work. Map not tried yet |
 | 0.2.49 | 2 Jan 2027 | Volume ring tries four ways | Not reported |
@@ -12,6 +13,18 @@ Newest first. Your version is the number of the download, such as 0.2.55. Every 
 | 0.2.17 | 1 Jan 2027 | Fixes after the first drive | Not reported |
 | 0.2.14 | 1 Jan 2027 | First Raah | Worked fine |
 | 0.1 | 30 Dec 2026 | Raah Test, which checks what the unit can do | Report received |
+
+## Next - Directions inside Raah
+
+- Pick a place on Raah's map, see the real distance and time by road, and tap Go. Raah takes you there by itself, without internet and without another app.
+- The next turn shows on the home screen: the arrow, the distance, the street, the time and distance left, and the turn after it. The map with your route is beside it. With the wide map, all of it is on the map. Your own widgets come back when you arrive or tap End. Swiping still works on the way.
+- The same on the full map, with the time of arrival, End, and a switch for the voice.
+- A recorded voice says the turns, with the music turned down for a moment: "In 500 metres, turn right". It does not say street names. It also speaks while another app is open.
+- Miss a turn and Raah finds a new way from where you are.
+- If the unit loses power on the way, the directions go on after the start, up to six hours later. Only the place you are going to is saved, never where you are.
+- The Directions button now opens Raah's own search. Your other map app is next to Go, for live traffic. Choose it in Raah settings > Your apps > Second map app.
+- No live traffic, and times are estimates. Turn bans are almost completely missing in the map data, so the road signs always count.
+- The download grows by about 88 MB, because all roads of Pakistan are inside.
 
 ## 0.2.64 - Speed limits, music by itself, welcome voice in reverse
 

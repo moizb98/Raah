@@ -139,7 +139,7 @@ abstract class Gauge(protected val deck: Deck, private val wide: Float, private 
         fun make(w: Widget, deck: Deck): View = when (w) {
             Widget.SPEED -> SpeedGauge(deck); Widget.MAP -> GlassMap(deck, false); Widget.COMPASS -> CompassGauge(deck); Widget.FUEL -> FuelGauge(deck)
             Widget.SUN -> SunGauge(deck); Widget.SERVICE -> ServiceGauge(deck); Widget.MUSIC -> MusicGauge(deck)
-            Widget.SONG -> SongPanel(deck); Widget.GRAPH -> DrivePanel(deck); Widget.SUNPATH -> SunPanel(deck); Widget.WIDE -> GlassMap(deck, true)
+            Widget.SONG -> SongPanel(deck); Widget.GRAPH -> DrivePanel(deck); Widget.SUNPATH -> SunPanel(deck); Widget.WIDE -> GlassMap(deck, true); Widget.TURN -> TurnPanel(deck)
         }
     }
 }
@@ -593,6 +593,10 @@ class GlassMap(private val deck: Deck, private val wide: Boolean) : RoadMapView(
     private val hand = android.os.Handler(android.os.Looper.getMainLooper())
     private val k get() = width / if (wide) WIDE else Gauge.ROUND
     private var shownNote: String? = ""
+    /** The way, while Raah leads: the next turn, what is left, and "End" in the place of Directions. Only on the wide map. */
+    private var turn: TurnNow? = null
+    private val plate = TurnPlate()
+    private val end = EndTaps { shade = null; invalidate() }
 
     init { carHeight = if (wide) 0.68f else 0.64f; smooth = true; pause = if (deck.lite) 400 else 50; tilt = 8f }
     override val filled get() = true
@@ -644,13 +648,17 @@ class GlassMap(private val deck: Deck, private val wide: Boolean) : RoadMapView(
         }
         val name = road
         val mx = if (wide) WIDE * 0.5f else 180f; val my = if (wide) 352f else 300f
-        if (name != null && note() == null) {
+        turn?.let {
+            c.save(); c.translate(48f, 20f); plate.draw(c, it); c.restore()
+            if (it.foot.isNotEmpty()) { c.drawRoundRect(48f, 326f, 310f, 372f, 23f, 23f, pen.fill(Color.argb(237, 5, 8, 13))); pen.text(c, it.foot, 179f, 357f, 23f, Color.WHITE, Type.glassBold, room = 236f) }
+        }
+        if (name != null && turn == null && note() == null) {
             val room = if (wide) 300f else 170f
             val w = min(room, pen.width(name, 19f, Type.glass)) / 2 + 16
             c.drawRoundRect(mx - w, my - 17, mx + w, my + 17, 17f, 17f, pen.fill(Color.argb(222, 5, 8, 13)))
             pen.text(c, name, mx, my + 7, 19f, Color.WHITE, room = room)
         }
-        note()?.let {
+        if (turn == null) note()?.let {
             val y = if (wide) 200f else 186f; val w = pen.width(it, 21f, Type.glass) / 2 + 16
             c.drawRoundRect(mx - w, y - 26, mx + w, y + 12, 19f, 19f, pen.fill(Color.argb(222, 5, 8, 13))); pen.text(c, it, mx, y, 21f)
         }
@@ -671,16 +679,22 @@ class GlassMap(private val deck: Deck, private val wide: Boolean) : RoadMapView(
         p.shader = LinearGradient(0f, 0f, 160f, 0f, 0xFF03060B.toInt(), 0x0003060B, Shader.TileMode.CLAMP)
         c.save(); c.scale(1 / k, 1 / k); val edge = Path(shape); c.restore()
         edge.transform(Matrix().apply { setScale(1 / k, 1 / k) }); c.drawPath(edge, p)
-        c.drawRoundRect(DIRECTIONS, 32f, 32f, pen.fill(deck.accent))
-        arrow.reset(); arrow.moveTo(556f, 54f); arrow.lineTo(530f, 65f); arrow.lineTo(541f, 69f); arrow.lineTo(545f, 80f); arrow.close()
-        c.drawPath(arrow, pen.fill(Color.rgb(6, 16, 28)))
-        pen.text(c, "Directions", 620f, 75f, 23f, Color.rgb(6, 16, 28), Type.glassBold)
+        if (Guide.active) {
+            c.drawRoundRect(END, 32f, 32f, pen.fill(Color.argb(237, 5, 8, 13))); c.drawRoundRect(END, 32f, 32f, pen.line(if (end.armed) AMBER else Color.rgb(58, 74, 96), 1.5f))
+            pen.text(c, end.label, END.centerX(), END.centerY() + 8, 24f, Color.WHITE, Type.glassBold, room = 104f)
+        } else {
+            c.drawRoundRect(DIRECTIONS, 32f, 32f, pen.fill(deck.accent))
+            arrow.reset(); arrow.moveTo(556f, 54f); arrow.lineTo(530f, 65f); arrow.lineTo(541f, 69f); arrow.lineTo(545f, 80f); arrow.close()
+            c.drawPath(arrow, pen.fill(Color.rgb(6, 16, 28)))
+            pen.text(c, "Directions", 620f, 75f, 23f, Color.rgb(6, 16, 28), Type.glassBold)
+        }
         c.drawRoundRect(WIDE * 0.5f - 142, 382f, WIDE * 0.5f + 142, 402f, 8f, 8f, pen.fill(Color.argb(200, 5, 8, 13)))
         pen.text(c, Maps.CREDIT, WIDE * 0.5f, 396f, 12.5f, Color.rgb(190, 203, 220))
     }
 
     /** The position redraws the map by itself. Here only the road's name is looked up, on the map's own thread. */
     override fun refresh() {
+        if (wide) { val t = if (Guide.active) TurnNow.read(deck.a) else null; if (t != turn) { if ((t == null) != (turn == null)) shade = null; turn = t; invalidate() } }
         val n = note()
         if (n != shownNote) { shownNote = n; invalidate() }
         val l = Drive.location ?: return
@@ -696,12 +710,13 @@ class GlassMap(private val deck: Deck, private val wide: Boolean) : RoadMapView(
         }
     }
 
-    override fun says() = "Map. " + (note() ?: road ?: "") + " Opens the full map."
-    override fun tap(x: Float, y: Float) { if (wide && DIRECTIONS.contains(x + WIDE / 2, y + 204)) deck.act.directions() else deck.act.map() }
+    override fun says() = "Map. " + (if (wide && Guide.active) Guide.says(deck.a) + " " else "") + (note() ?: road ?: "") + " Opens the full map."
+    override fun tap(x: Float, y: Float) { if (wide && Guide.active && END.contains(x + WIDE / 2, y + 204)) { end.tap(deck.a); refresh() } else if (wide && !Guide.active && DIRECTIONS.contains(x + WIDE / 2, y + 204)) deck.act.directions() else deck.act.map() }
 
     companion object {
         /** The wide map reaches from the left dial to the right end of the glass. */
         const val WIDE = 770f
+        private val END = RectF(588f, 36f, 704f, 100f)
         private val DIRECTIONS = RectF(508f, 34f, 688f, 98f)
     }
 }

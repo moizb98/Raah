@@ -269,7 +269,7 @@ class SetupActivity : Activity() {
             addView(ui.button(now?.let { "${it.label}  (change)" } ?: "Choose an app", now != null) { choose(title, all) { Store.put(a, "app.$key" to it.id) } }, LinearLayout.LayoutParams(ui.dp(420), WRAP_CONTENT))
         }
         role("Bluetooth music app", "Opens when you tap the song.", Apps.MUSIC)
-        role("Directions", "The navigation app that opens when you tap Directions.", Apps.NAVIGATION)
+        role("Second map app", "Raah gives directions itself, without internet. This app is offered next to Go, for live traffic.", Apps.NAVIGATION)
         role("Android Auto app", "Has its own button, and can open by itself after the welcome.", Apps.HEADUNIT)
         head("Buttons on the home screen", "${Keys.count(a)} now. On the home screen you can also hold a button to change it.")
         addView(ui.button("Choose the buttons") { KeysActivity.open(a) }, LinearLayout.LayoutParams(ui.dp(420), WRAP_CONTENT))

@@ -28,7 +28,11 @@
 | ☐ | Key off 1 minute, then on. Time it with a watch | The welcome plays. Note the seconds to the first picture and to the sound |
 | ☐ | The same after 10 minutes, and after a night | The same. Note whether the trip started again after the night |
 | ☐ | Tap the Map button on the home screen | The full map opens at the right place, and moves smoothly when you drag it with one finger and zoom with two |
-| ☐ | Search places, type a place you know, tap it, then Directions | It is in the right spot, and Google Maps (or your directions app) opens with it. Note if it gets stuck |
+| ☐ | Search places, type a place you know, tap it | The place is in the right spot, with a blue way to it and a distance by road that makes sense |
+| ☐ | Tap Go, and drive a way you know | The next turn shows in the widget in time, and the arrow is right. Note where it was wrong |
+| ☐ | Play Bluetooth music on the way | You can hear the voice, and the music gets quieter for it |
+| ☐ | Miss a turn on purpose | A new way within about 10 seconds |
+| ☐ | Tap End twice | Your own widgets come back |
 | ☐ | On a drive, a passenger opens the map | The arrow follows the road, the way ahead is up, and typing is off |
 | ☐ | Your own photo and your own sound from a USB stick | The stick is listed. If not, copy the files to internal storage first |
 | ☐ | A normal drive, **without touching Raah** | Speed and trip look right. Compare the distance with the car's own trip meter |

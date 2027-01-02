@@ -24,7 +24,7 @@ import android.widget.TextView
 import android.widget.Toast
 import java.util.Locale
 
-/** The full map: where the car is, a search that needs no internet, and "Directions" to the owner's navigation app. */
+/** The full map: where the car is, a search that needs no internet, and directions, by Raah itself or by the owner's navigation app. */
 class MapActivity : Activity() {
     private class Chosen(val name: String, val context: String, val at: Spot)
 
@@ -72,12 +72,15 @@ class MapActivity : Activity() {
             addView(map, MATCH_PARENT, MATCH_PARENT)
             addView(buttons(), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(chosenCard(), FrameLayout.LayoutParams(ui.dp(560), WRAP_CONTENT, Gravity.BOTTOM or Gravity.START).apply { setMargins(ui.dp(14), 0, ui.dp(14), ui.dp(14)) })
+            addView(banner(), FrameLayout.LayoutParams(ui.dp(374), ui.dp(160)).apply { setMargins(ui.dp(14), ui.dp(96), 0, 0) })
+            addView(guideCard(), FrameLayout.LayoutParams(ui.dp(560), WRAP_CONTENT, Gravity.BOTTOM or Gravity.START).apply { setMargins(ui.dp(14), 0, ui.dp(14), ui.dp(14)) })
             addView(searchPanel(), FrameLayout.LayoutParams(minOf(ui.dp(640), resources.displayMetrics.widthPixels), MATCH_PARENT))
         })
         savedInstanceState?.getDoubleArray("chosen")?.let { p ->
             choose(Chosen(savedInstanceState.getString("name") ?: "", savedInstanceState.getString("context") ?: "", Spot(p[0], p[1])), false)
         }
         Drive.listen(this)
+        if (savedInstanceState == null && intent.getBooleanExtra(SEARCH, false)) map.post { openSearch() }
     }
 
     override fun onSaveInstanceState(out: Bundle) {
@@ -157,7 +160,56 @@ class MapActivity : Activity() {
         ui.choose(back, !map.following)
         val moving = Drive.moving()
         if (moving != wasMoving) { wasMoving = moving; if (panel.visibility == View.VISIBLE) typing() }
-        chosen?.let { showDistance(it) }
+        chosen?.let { if (wayFor !== it && Drive.location != null) askWay(it, false); showDistance(it) }
+        val leading = Guide.active
+        show(banner, leading && chosen == null); show(guideCard, leading && chosen == null)
+        if (!leading) return
+        banner.refresh()
+        val a = Guide.ahead()
+        val name = Guide.goal?.name ?: ""
+        if (guideName.text.toString() != name) guideName.text = name
+        val s = if (a == null) Guide.note(this) else "${timeLeft(a.seconds)}, ${turnDistance(a.left)}. There at about ${Guide.arrival(this, a)}, without traffic"
+        if (guideNote.text.toString() != s) guideNote.text = s
+    }
+    private fun show(v: View, on: Boolean) { val to = if (on) View.VISIBLE else View.GONE; if (v.visibility != to) v.visibility = to }
+
+    // ------------------------------------------------------------ on the way
+
+    private lateinit var banner: TurnBanner
+    private lateinit var guideCard: LinearLayout
+    private lateinit var guideName: TextView
+    private lateinit var guideNote: TextView
+
+    private fun banner() = TurnBanner(this).apply { banner = this; visibility = View.GONE }
+
+    private fun guideCard() = ui.column().apply {
+        guideCard = this
+        visibility = View.GONE
+        background = ui.shape(ui.look.card)
+        isClickable = true
+        setPadding(ui.dp(20), ui.dp(14), ui.dp(20), ui.dp(14))
+        guideName = ui.oneLine(ui.text("", 25f, bold = true)); guideNote = ui.oneLine(ui.text("", 18f, ui.look.soft))
+        addView(guideName); addView(guideNote)
+        addView(ui.line().apply {
+            val end = ui.button("End") {}
+            lateinit var taps: EndTaps
+            taps = EndTaps { end.text = if (taps.armed) END_AGAIN else "End"; refresh() }
+            end.setOnClickListener { taps.tap(this@MapActivity) }
+            addView(end, LinearLayout.LayoutParams(0, ui.dp(72), 1.3f))
+            val voice = ui.button("") {}
+            fun say() { voice.text = if (Talk.on(this@MapActivity)) "Voice is on" else "Voice is off"; ui.choose(voice, Talk.on(this@MapActivity)) }
+            voice.setOnClickListener { Store.putOn(this@MapActivity, "guide.voice", !Talk.on(this@MapActivity)); say() }
+            say()
+            addView(voice, LinearLayout.LayoutParams(0, ui.dp(72), 1f).apply { leftMargin = ui.dp(10) })
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ui.dp(12) })
+    }
+
+    /** Raah leads the way from here, and the home screen shows the next turn. */
+    private fun go() {
+        val p = chosen ?: return
+        if (!Drive.allowed(this)) return toast("Allow location for Raah first, in Raah settings, Permissions")
+        Guide.start(this, Guide.Goal(p.name, p.context, p.at))
+        finish()
     }
 
     // ------------------------------------------------------------ search
@@ -292,27 +344,44 @@ class MapActivity : Activity() {
         addView(chosenName)
         addView(chosenContext)
         addView(ui.line().apply {
-            addView(ui.button("Directions", true) { directions() }, LinearLayout.LayoutParams(0, ui.dp(72), 1.6f))
+            addView(ui.button("Go", true) { go() }, LinearLayout.LayoutParams(0, ui.dp(72), 1.4f))
+            // The owner's own app stays there, for live traffic.
+            Apps.role(this@MapActivity, Apps.NAVIGATION)?.let { app -> addView(ui.button(app.label) { directions() }, LinearLayout.LayoutParams(0, ui.dp(72), 1f).apply { leftMargin = ui.dp(10) }) }
             addView(ui.button("Close") { clearChosen(); map.follow() }, LinearLayout.LayoutParams(0, ui.dp(72), 1f).apply { leftMargin = ui.dp(10) })
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ui.dp(12) })
     }
 
     private fun choose(p: Chosen, go: Boolean) {
-        chosen = p
+        chosen = p; map.preview = null; wayFor = null; wayNote = ""
         map.pin = p.at
         chosenName.text = p.name
         showDistance(p)
         chosenCard.visibility = View.VISIBLE
         if (go) map.show(p.at, 15.0)
+        if (Drive.location != null) askWay(p, go)
+    }
+
+    private var wayFor: Chosen? = null
+    private var wayNote = ""
+    /** The real way by road, for its length and time, and its line on the map. */
+    private fun askWay(p: Chosen, go: Boolean) {
+        wayFor = p
+        Guide.preview(this, p.at) { r ->
+            if (chosen !== p || isDestroyed) return@preview
+            wayNote = if (r == null) "No way by road found" else "${turnDistance(r.metres)}, about ${timeLeft(r.seconds)} without traffic"
+            map.preview = r
+            if (r != null && go) map.showAll(r)
+            showDistance(p)
+        }
     }
 
     private fun showDistance(p: Chosen) {
-        val d = here()?.let { "${distance(it.metresTo(p.at))} away in a straight line" }
-        val s = listOfNotNull(p.context.ifEmpty { null }, d).joinToString(". ")
+        val d = wayNote.ifEmpty { here()?.let { "${distance(it.metresTo(p.at))} away in a straight line" } ?: "The way shows when GPS is found" }
+        val s = listOfNotNull(d, p.context.ifEmpty { null }).joinToString(". ")
         if (chosenContext.text.toString() != s) chosenContext.text = s
     }
 
-    private fun clearChosen() { chosen = null; map.pin = null; chosenCard.visibility = View.GONE }
+    private fun clearChosen() { chosen = null; map.pin = null; map.preview = null; wayNote = ""; chosenCard.visibility = View.GONE }
 
     private fun directions() {
         val p = chosen ?: return
@@ -327,6 +396,8 @@ class MapActivity : Activity() {
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
 
     companion object {
+        const val SEARCH = "search"
+        private const val END_AGAIN = "Tap again to end"
         private val GROUPS = listOf("Petrol" to 14, "Hospital" to 15, "Food" to 16, "Hotel" to 17, "Mosque" to 20, "Bank" to 18, "Shops" to 19, "Sights" to 23)
 
         fun kindName(k: Int) = when (k) {
@@ -344,6 +415,7 @@ class MapActivity : Activity() {
             "supplied by the Overture Maps Foundation (overturemaps.org).\n\n" +
             "Places: Overture Maps Foundation, with data from Meta, Microsoft and others (CDLA Permissive 2.0), AllThePlaces (CC0) and Foursquare " +
             "(Copyright 2024 Foursquare Labs, Inc., Apache License 2.0).\n\n" +
+            "The voice for directions was recorded with SVOX Pico (Apache License 2.0).\n\n" +
             "Changed for Raah: cut to Pakistan, simplified, and names kept in English only. Places can be missing, closed or in the wrong spot."
     }
 }

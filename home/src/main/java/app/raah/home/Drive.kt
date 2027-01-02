@@ -206,10 +206,12 @@ class DriveService : Service() {
                 Intent.ACTION_SCREEN_OFF -> {
                     handler.removeCallbacks(beat)
                     Drive.pause(c)
+                    Guide.slept(c)
                     Starter.slept(c)
                 }
                 Intent.ACTION_SCREEN_ON -> {
                     Journal.add(c, "Screen on")
+                    Guide.woke(c)
                     handler.removeCallbacks(beat)
                     handler.post(beat)
                 }
@@ -228,7 +230,7 @@ class DriveService : Service() {
         }
     }
 
-    private val chime: (Location) -> Unit = { RoadLimit.reading(this, it); Chime.reading(this, it) }
+    private val chime: (Location) -> Unit = { RoadLimit.reading(this, it); Chime.reading(this, it); Guide.reading(this, it) }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -248,6 +250,7 @@ class DriveService : Service() {
         bright = Look.brightness(this)
         contentResolver.registerContentObserver(Settings.System.getUriFor(Settings.System.SCREEN_BRIGHTNESS), false, brightness)
         Journal.add(this, "Raah's background part started, unit brightness $bright")
+        Guide.resume(this)
         Drive.watchers.add(chime)
         beat.run()
     }

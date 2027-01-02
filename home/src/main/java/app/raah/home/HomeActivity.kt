@@ -174,7 +174,7 @@ class HomeActivity : Activity() {
         val d = Deck(a, Store.accent(a).colour(true), Store.lite(a), actions)
         val keys = Keys.all(a)
         val s = Stage(a)
-        deck = d; stage = s
+        deck = d; stage = s; led = false
         cockpit = CockpitView(a, d.accent, keys.map { Keys.colour(a, it.light) }, d.lite).also { s.fill(it) }
         bays = Part.values().associateWith { Bay(d, it) }
         s.put(bays.getValue(Part.LEFT), 82, 112, 442, 472)
@@ -215,7 +215,7 @@ class HomeActivity : Activity() {
         // The right part may be hidden below the wide map. If the left one takes its widget, the two change places.
         val right = bays.getValue(Part.RIGHT); val left = bays.getValue(Part.LEFT).widget
         if (part == Part.LEFT && w == right.widget && left != w) { Store.putWidget(this, Part.RIGHT, left); right.show(left, Gauge.make(left, d), 0) }
-        Store.putWidget(this, part, w)
+        if (w != Widget.TURN) Store.putWidget(this, part, w)
         // The wide map covers the right part, so that one can only come back with a narrow middle.
         val wider = part == Part.MIDDLE && (w == Widget.WIDE || bays.getValue(part).widget == Widget.WIDE)
         bays.getValue(part).show(w, Gauge.make(w, d), if (wider) 0 else step)
@@ -231,6 +231,27 @@ class HomeActivity : Activity() {
         right.visibility = if (wide) View.GONE else View.VISIBLE
         middle.requestLayout()
         (middle.piece as? SongPanel)?.ownPlay = bays.getValue(Part.LEFT).widget != Widget.MUSIC && right.widget != Widget.MUSIC
+    }
+
+    private var led = false
+    /**
+     * While Raah leads the way, the next turn takes the middle and the map the right, unless the wide map already shows
+     * both. Nothing of this is saved, and afterwards the owner's own widgets are back. Swiping works all the time.
+     */
+    private fun lead() {
+        val d = deck ?: return
+        if (Guide.active == led) return
+        led = Guide.active
+        closeGallery()
+        fun show(part: Part, w: Widget) = bays.getValue(part).let { if (it.widget != w) it.show(w, Gauge.make(w, d), 0) }
+        val left = bays.getValue(Part.LEFT).widget; val middle = bays.getValue(Part.MIDDLE).widget; val right = bays.getValue(Part.RIGHT).widget
+        if (led) { if (middle != Widget.WIDE) { show(Part.MIDDLE, Widget.TURN); if (left != Widget.MAP) show(Part.RIGHT, Widget.MAP) } }
+        else {
+            if (middle == Widget.TURN) show(Part.MIDDLE, Store.widget(this, Part.MIDDLE))
+            val own = Store.widget(this, Part.RIGHT)
+            if (right == Widget.MAP && own != left) show(Part.RIGHT, own)
+        }
+        settle()
     }
 
     private fun openGallery(part: Part) {
@@ -255,8 +276,7 @@ class HomeActivity : Activity() {
     }
 
     private fun directions() {
-        val a = Apps.role(this, Apps.NAVIGATION)
-        if (a == null) settings(SetupActivity.APPS) else open(a)
+        startActivity(Intent(this, MapActivity::class.java).putExtra(MapActivity.SEARCH, !Guide.active))
     }
 
     /** Split-screen has no room for the capsule: plain cards with speed, trip, music and directions. */
@@ -337,7 +357,7 @@ class HomeActivity : Activity() {
         addView(keys)
     }
 
-    /** The live map opens the full map. Directions opens the owner's navigation app. */
+    /** The live map opens the full map. Directions opens it with the search, or with the way while there is one. */
     private fun mapCard() = ui.line().apply {
         addView(MapCardView(this@HomeActivity, ui.look), LinearLayout.LayoutParams(0, MATCH_PARENT, 1.25f))
         addView(card().apply {
@@ -373,6 +393,7 @@ class HomeActivity : Activity() {
     private fun refresh() {
         if (wanted != null && (Music.song(this)?.playing == wanted || ticks - wantedAt > 7)) wanted = null
         if (stage != null) {
+            lead()
             cockpit?.show(Drive.speed()?.let { matched(it, Store.speedMatch(this)) })
             bays.values.forEach { if (it.visibility == View.VISIBLE) it.piece.refresh() }
             return
@@ -397,8 +418,7 @@ class HomeActivity : Activity() {
         val h = Drive.heading()
         needle.angle = h ?: 0f
         needle.alpha = if (h == null) 0.45f else 1f
-        val unit = Apps.role(this, Apps.NAVIGATION)
-        set(heading, (if (h != null) "Heading ${compass(h)}. " else "") + if (unit == null) "Tap to choose your map app" else "Opens ${unit.label}")
+        set(heading, if (Guide.active) Guide.says(this) else (if (h != null) "Heading ${compass(h)}. " else "") + "Tap to choose a place")
 
         refreshMusic()
     }
