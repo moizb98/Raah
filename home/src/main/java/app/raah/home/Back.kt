@@ -65,10 +65,13 @@ class Kept<T>(private val unknown: T, private val every: Long = 2000, private va
         if (!asking && (known == null || SystemClock.uptimeMillis() - at > every)) {
             asking = true
             Back.ask.run { try { known = Answer(read()); at = SystemClock.uptimeMillis() } finally { asking = false } }
-            if (known == null && !waited) { waited = true; Back.ask.settle(500) }
+            if (known == null && !waited && !stuck) { waited = true; if (!Back.ask.settle(500)) { stuck = true; Back.ask.run { stuck = false } } }
         }
         return known.let { if (it == null) unknown else it.value }
     }
+
+    /** One half second of waiting is enough for all of them together. */
+    private companion object { @Volatile var stuck = false }
 
     /** Asks without waiting, so that the answer is there when a screen needs it. */
     fun soon() { waited = true; if (!Back.inline) { at = 0; get() } }

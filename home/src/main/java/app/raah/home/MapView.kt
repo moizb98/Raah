@@ -33,6 +33,7 @@ import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** The map inside the app. It is read in place, never copied, so it takes no extra storage and little memory. */
@@ -444,10 +445,11 @@ open class RoadMapView(c: Context, protected val look: Look, private val touchab
     private var turnFrom = 0f
     private var turnTo = 0f
     private var direction = 0f
+    private var turning = false
     private var seen: android.location.Location? = null
     private val arrow = Path()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val blit = Paint(Paint.FILTER_BITMAP_FLAG)
+    protected val blit = Paint(Paint.FILTER_BITMAP_FLAG)
     private val m = Matrix()
 
     val available get() = !Maps.missing
@@ -497,6 +499,7 @@ open class RoadMapView(c: Context, protected val look: Look, private val touchab
             val turn = turnFrom + ((turnTo - turnFrom + 540f).mod(360f) - 180f) * min(1.0, t * 1.5).toFloat()
             camera = centred(now, camera.zoom, turn)
         }
+        turning = following && turnFrom != turnTo && t * 1.5 < 1
         return t < 1
     }
 
@@ -575,7 +578,7 @@ open class RoadMapView(c: Context, protected val look: Look, private val touchab
         val off = hypot((camera.at.x - p.camera.at.x) * k, (camera.at.y - p.camera.at.y) * k)
         val spareEdge = (min(p.bitmap.width - width, p.bitmap.height - height) / 2f).coerceAtLeast(1f)
         val turned = abs((camera.turn - p.camera.turn + 540f).mod(360f) - 180f)
-        return abs(camera.zoom - p.camera.zoom) > 0.02 || turned > tilt || off > spareEdge * 0.5
+        return abs(camera.zoom - p.camera.zoom) > 0.02 || turned > (if (turning) tilt else 0.05f) || off > spareEdge * 0.5
     }
 
     private fun paintIfNeeded() {
@@ -645,7 +648,12 @@ open class RoadMapView(c: Context, protected val look: Look, private val touchab
             m.setTranslate(-p.bitmap.width / 2f, -p.bitmap.height / 2f)
             m.postScale(s, s)
             m.postRotate(camera.turn - p.camera.turn)
-            m.postTranslate((width / 2 + dx * cos(a) - dy * sin(a)).toFloat(), (height / 2 + dx * sin(a) + dy * cos(a)).toFloat())
+            val x = (width / 2 + dx * cos(a) - dy * sin(a)).toFloat()
+            val y = (height / 2 + dx * sin(a) + dy * cos(a)).toFloat()
+            // Without the graphics chip, whole pixels of an upright picture are only copied. Anything else is worked out point by point.
+            val plain = !c.isHardwareAccelerated && abs(s - 1) < 0.001f && abs(camera.turn - p.camera.turn) < 0.05f
+            if (plain) m.setTranslate((x - p.bitmap.width / 2f).roundToInt().toFloat(), (y - p.bitmap.height / 2f).roundToInt().toFloat()) else m.postTranslate(x, y)
+            blit.isFilterBitmap = !plain
             if (!filled) ground(c, land)
             paste(c, p.bitmap, m)
         }

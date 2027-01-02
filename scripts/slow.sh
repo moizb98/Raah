@@ -55,8 +55,10 @@ for LITE in 1 0; do
   say "RESULT map, lite $LITE: $(((B - A) * 1000 / (U - T)))% of one core while driving"
   say "RESULT map, lite $LITE: $(adb shell dumpsys gfxinfo $PKG | grep -E 'Total frames|Janky|50th|99th' | tr '\n' ' ')"
   say "RESULT map, lite $LITE: $(adb shell dumpsys meminfo $PKG | grep -E 'TOTAL|Graphics:|Native Heap:' | head -3 | tr -s ' ' | tr '\n' ';')"
+  adb shell am profile start --sampling 500 $PKG /data/local/tmp/$NAME$LITE.trace; drive 43 52; adb shell am profile stop $PKG; sleep 2
+  adb pull /data/local/tmp/$NAME$LITE.trace "$OUT/" >/dev/null; for t in main map; do python3 scripts/profile.py "$OUT/$NAME$LITE.trace" $t | head -40 | sed "s/^/[$NAME] PROFILE lite $LITE /"; done
   CORES=$(adb shell nproc); adb shell "for i in \$(seq 1 $((CORES * 2))); do timeout 25 sh -c 'while :; do :; done' & done; wait" & L=$!
-  adb logcat -c; drive 43 62; wait $L
+  adb logcat -c; drive 53 72; wait $L
   say "busy unit: $(adb logcat -d | grep -cE 'Skipped [0-9]+ frames') notes of skipped frames"
   report "map-busy-$LITE"
 done

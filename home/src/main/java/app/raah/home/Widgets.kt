@@ -586,7 +586,7 @@ class GlassMap(private val deck: Deck, private val wide: Boolean) : RoadMapView(
     private val k get() = width / if (wide) WIDE else Gauge.ROUND
     private var shownNote: String? = ""
 
-    init { carHeight = if (wide) 0.68f else 0.64f; smooth = true; pause = if (deck.lite) 100 else 50; tilt = 8f }
+    init { carHeight = if (wide) 0.68f else 0.64f; smooth = true; pause = if (deck.lite) 150 else 50; tilt = 8f }
     override val filled get() = true
 
     override fun onSizeChanged(w: Int, h: Int, oldW: Int, oldH: Int) {
@@ -605,7 +605,7 @@ class GlassMap(private val deck: Deck, private val wide: Boolean) : RoadMapView(
         if (b !== shaderOf) { shaderOf = b; shader = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
         shader!!.setLocalMatrix(at)
         // Set again each time: a hardware canvas remembers the shader as it was.
-        cut.shader = null; cut.shader = shader
+        cut.shader = null; cut.shader = shader; cut.isFilterBitmap = blit.isFilterBitmap
         c.drawPath(shape, cut)
     }
 
