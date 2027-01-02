@@ -48,6 +48,8 @@ android {
     }
 
     testOptions.unitTests.isIncludeAndroidResources = true
+    // Robolectric downloads its Android by itself. The reason for this address is in settings.gradle.kts.
+    testOptions.unitTests.all { it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2/") }
 
     lint {
         // targetSdk 30 is deliberate: Raah is for one head unit, not for the Play Store.
