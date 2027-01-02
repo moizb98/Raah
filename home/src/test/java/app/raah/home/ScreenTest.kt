@@ -191,6 +191,18 @@ class ScreenTest {
         assertTrue(Journal.read(c).any { "Volume ring works with media volume" in it })
     }
 
+    @Test fun `the search for the unit's volume control ends with a list`() {
+        shadowOf(c as android.app.Application).grantPermissions(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        Finder.listen = 2
+        fun open() = Robolectric.buildActivity(SetupActivity::class.java, Intent().putExtra("page", 8)).setup().get()
+        Store.putOn(c, "setup.done", true); val a = open(); tap(a, "Start looking"); assertTrue(Finder.running); shot(a, "find-volume"); check(a, "find volume")
+        val end = System.currentTimeMillis() + 60_000
+        while (Finder.running && System.currentTimeMillis() < end) { Thread.sleep(50); android.os.SystemClock.setCurrentTimeMillis(android.os.SystemClock.uptimeMillis() + 50) }
+        assertFalse(Finder.running); println("FOUND ${Finder.result}")
+        assertTrue(Finder.result.first().startsWith("Volume: ")); assertTrue(Finder.result.last().contains("raah-volume.txt"))
+        val b = open(); assertTrue(texts(b).any { "raah-volume.txt" in it }); shot(b, "found-volume"); check(b, "found volume")
+    }
+
     @Test fun `the owner's buttons`() {
         fun open(at: Int) = Robolectric.buildActivity(KeysActivity::class.java, Intent().putExtra(KeysActivity.AT, at)).setup().get()
         assertEquals(6, Keys.all(c).size)

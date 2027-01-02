@@ -140,6 +140,8 @@ object Volume {
 
     /** Every kind of sound that Android knows, by its number, because units differ in which one is the whole unit's. 3 is the media. */
     private fun all(c: Context) = (0..10).map { n -> try { "$n: ${am(c).getStreamVolume(n)} of ${am(c).getStreamMaxVolume(n)}" } catch (_: Exception) { "$n: none" } }
+    /** For [Finder], which runs on a thread of its own. */
+    fun everything(c: Context) = all(c).joinToString()
     private var seen: List<String>? = null
     private var watched = false
 

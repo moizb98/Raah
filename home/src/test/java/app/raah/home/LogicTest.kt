@@ -234,4 +234,14 @@ class LogicTest {
     @Test fun `a player with fewer steps still follows a small turn`() {
         assertEquals(9, playerStep(8, 15, 22 / 40f)); assertEquals(7, playerStep(8, 15, 21 / 40f)); assertEquals(8, playerStep(8, 16, 0.5f)); assertEquals(0, playerStep(3, 15, 0f))
     }
+
+    @Test fun `the search for the volume control keeps only names that could be it`() {
+        fun words(vararg s: String) = Words.of(s.joinToString("") { "${it.length.toChar()}$it\u0000" }.byteInputStream(Charsets.ISO_8859_1))
+        val long = "com.hcn.settings.action.a.long.name.that.has.more.than.64.letters.SET_VOLUME"
+        assertEquals(setOf("com.hcn.action.VOLUME_SET", long, "KEY_MAIN_VOLUME", "com.hcn.mcu.IMcuService"),
+            words("com.hcn.action.VOLUME_SET", long, "KEY_MAIN_VOLUME", "com.hcn.mcu.IMcuService", "Loud volume please", "Landroid/media/VolumeShaper;", "volume", "hello.there.world"))
+        assertTrue(Finder.isAction(long)); assertFalse(Finder.isAction("Lcom/hcn/Volume;"))
+        assertEquals(listOf("a: 1 to 2", "b: nothing to (address) x"), changes(mapOf("a" to "1", "c" to "3"), mapOf("a" to "2", "b" to "01:23:45:67:89:AB x", "c" to "3")))
+        assertEquals("nothing about the owner", listOf("last_lat: (hidden) to (hidden)", "place: nothing to (hidden) x"), changes(mapOf("last_lat" to "31.5"), mapOf("last_lat" to "31.6", "place" to "31.52041 x")))
+    }
 }
