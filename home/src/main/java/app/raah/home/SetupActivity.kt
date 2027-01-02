@@ -350,7 +350,7 @@ class SetupActivity : Activity() {
     /** This unit ignores Android's volume, so Raah looks on the unit itself for the way that works. */
     private fun findVolume(c: LinearLayout) = with(c) {
         val a = this@SetupActivity
-        head("Find the unit's volume control", "Only while parked. Raah looks for about a minute, then asks you to change the volume in AGAMA or with the unit's own buttons. It only looks and listens, and changes nothing.")
+        head("Find the unit's volume control", "Only while parked. Raah looks for about a minute, then asks you to change the volume with the unit's own buttons, knob or slider. It only looks and listens, and changes nothing.")
         if (Finder.running) {
             val step = ui.text(Finder.step, 24f, ui.look.accent, bold = true)
             addView(step)
