@@ -5,7 +5,7 @@ Newest first. Your version is the number of the download, such as 0.2.55. Every 
 | Version | Date (Pakistan) | In short | In the car |
 |---|---|---|---|
 | Next | not out yet | Welcome sound goes on behind the reverse camera | |
-| 0.2.55 | 2 Jan 2027 | No more closing by itself, lighter map | No crash so far. Volume ring still does not work |
+| 0.2.55 | 2 Jan 2027 | No more closing by itself, lighter map | No crash on a long drive with several stops. Volume ring still does not work. Map not tried yet |
 | 0.2.49 | 2 Jan 2027 | Volume ring tries four ways | Not reported |
 | 0.2.46 and 0.2.47 (the same app) | 2 Jan 2027 | New home screen: the glass cockpit | Closed by itself, jerky map, the unit restarted once |
 | 0.2.38 | 1 Jan 2027 | Map, drives and fuel, speed chime, Sport, new welcome | Closed by itself, slow to open apps |
