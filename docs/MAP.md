@@ -20,6 +20,7 @@
 - The place list comes from public sources. Some places are missing, closed, listed twice or in the wrong spot.
 - Names without an English form are left out.
 - Streets outside Pakistan are not included, so the map is empty across the border.
+- Speed limits come from the same volunteers as the roads (`speed_limits` in the Overture data). They are in the closest level only. Known for 95% of the motorways, 98% of the N-5 and N-55, 15% of Lahore's large roads and 4% of residential streets. Limits for one direction or one kind of vehicle, and odd values such as 2, 56 or 200, count as not known. Some are old: Canal Road had 70 in December 2026, when 60 was reported.
 - Raah does not work out routes. It hands the place to the directions app.
 
 ## Why no map library

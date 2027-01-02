@@ -228,7 +228,7 @@ class DriveService : Service() {
         }
     }
 
-    private val chime: (Location) -> Unit = { Chime.reading(this, it) }
+    private val chime: (Location) -> Unit = { RoadLimit.reading(this, it); Chime.reading(this, it) }
 
     override fun onBind(intent: Intent?): IBinder? = null
 

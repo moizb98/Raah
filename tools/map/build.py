@@ -5,6 +5,7 @@ Usage: python3 build.py <folder with the .parquet files> <output file>
 import collections, json, math, multiprocessing as mp, os, re, struct, sys, time, unicodedata, zlib
 import numpy as np, pyarrow as pa, pyarrow.compute as pc, pyarrow.parquet as pq, shapely
 from scipy.spatial import cKDTree
+from shapely.ops import substring
 
 SRC, OUT = sys.argv[1], sys.argv[2]
 WORLD = 1 << 30                       # the whole world is 2^30 units wide (Web Mercator), about 3 cm each in Pakistan
@@ -46,7 +47,7 @@ def varint(out, v):
 def zig(out, v): varint(out, v << 1 if v >= 0 else (-v << 1) - 1)
 
 def encode(features, x0, y0, step):
-    """features: (kind, name, ref, geometry) with plain points, lines or polygons, in world units."""
+    """features: (kind, name, ref, geometry, limit) with plain points, lines or polygons, in world units."""
     texts, body = {}, bytearray()
     def text(s): return 0 if not s else texts.setdefault(s, len(texts) + 1)
     def line(out, c, least):
@@ -57,8 +58,9 @@ def encode(features, x0, y0, step):
         for x, y in q.tolist(): zig(out, x - px); zig(out, y - py); px, py = x, y
         return True
     n = 0
-    for kind, name, ref, g in features:
+    for kind, name, ref, g, limit in features:
         one = bytearray([kind]); varint(one, text(name)); varint(one, text(ref))
+        if MOTORWAY <= kind & 31 <= SERVICE: one.append(limit)
         if g.geom_type == 'Polygon':
             rings = []
             for r in [g.exterior, *g.interiors]:
@@ -93,15 +95,15 @@ def make_tile(job):
         k = K[i]
         if k & 31 in (WATER, PARK):
             g = shapely.make_valid(shapely.simplify(g, step * simple))
-            feats += [(k, None, None, p) for p in parts(g, 'Polygon') if p.area > (step * 12) ** 2]
-        elif CITY <= k <= HOSPITAL: feats.append((k, N[i], R[i], g))
-        else: groups[k, N[i], R[i]].extend(parts(g, 'LineString'))
-    for (k, n, r), ls in groups.items():
+            feats += [(k, None, None, p, 0) for p in parts(g, 'Polygon') if p.area > (step * 12) ** 2]
+        elif CITY <= k <= HOSPITAL: feats.append((k, N[i], R[i], g, 0))
+        else: groups[k, N[i], R[i], L[i] if level == 2 else 0].extend(parts(g, 'LineString'))
+    for (k, n, r, l), ls in groups.items():
         if not ls: continue
         m = shapely.line_merge(shapely.multilinestrings(ls)) if len(ls) > 1 else ls[0]
         m = shapely.simplify(m, step * simple)
         small = step * (10 if level < 2 else 0)
-        feats += [(k, n, r, p) for p in parts(m, 'LineString') if p.length > small]
+        feats += [(k, n, r, p, l) for p in parts(m, 'LineString') if p.length > small]
     # Water and parks first, then small roads before large ones, so that they are drawn in this order.
     feats.sort(key=lambda f: (0 if f[0] in (PARK,) else 1 if f[0] in (WATER, RIVER, CANAL) else 20 - (f[0] & 31), f[1] or '', f[2] or ''))
     return level, ty << z | tx, encode(feats, x0, y0, step)
@@ -114,14 +116,32 @@ shapely.prepare(land); shapely.prepare(near)
 def middle(t): b = t['bbox'].combine_chunks(); f = lambda k: pc.struct_field(b, k).to_numpy(); return (f('xmin') + f('xmax')) / 2, (f('ymin') + f('ymax')) / 2
 def inside(t): return t.filter(pa.array(shapely.contains_xy(land, *middle(t))))
 
-G, K, N, R, TOP = [], [], [], [], []   # geometry, kind, name, road number, the first level that shows it
-def add(g, k, n=None, r=None, top=2): G.append(g); K.append(k); N.append(n); R.append(r); TOP.append(top)
+G, K, N, R, L, TOP = [], [], [], [], [], []   # geometry, kind, name, road number, speed limit, the first level that shows it
+def add(g, k, n=None, r=None, top=2, limit=0): G.append(g); K.append(k); N.append(n); R.append(r); L.append(limit); TOP.append(top)
+
+def limits(rules):
+    """The speed limit along a road, as (from, to, km/h) with 0 where it is not known. Only what the data says for every
+    car in both directions. Odd values, such as 2, 56 or 200, are slips or other units and count as not known."""
+    if not rules: return [(0, 1, 0)]
+    spans = [(*(r['between'] or (0, 1)), r) for r in rules]
+    cuts = sorted({0, 1, *(x for a, b, _ in spans for x in (a, b) if 0 < x < 1)}); out = []
+    for a, b in zip(cuts, cuts[1:]):
+        m = (a + b) / 2; here = set()
+        for x, y, r in spans:
+            when, top = r['when'] or {}, r['max_speed']
+            if not x <= m <= y or not top or when.get('vehicle') or when.get('using'): continue
+            good = top['unit'] == 'km/h' and 20 <= top['value'] <= 120 and top['value'] % 5 == 0 and not when.get('heading') and not when.get('during')
+            here.add(top['value'] if good else 0)
+        v = here.pop() if len(here) == 1 else 0
+        if out and out[-1][2] == v: out[-1] = (out[-1][0], b, v)
+        else: out.append((a, b, v))
+    return out
 
 f = pq.ParquetFile(f'{SRC}/segment.parquet'); got = []
-for b in f.iter_batches(500000, columns=['geometry', 'bbox', 'subtype', 'class', 'subclass', 'names', 'routes']): got.append(inside(pa.Table.from_batches([b])))
+for b in f.iter_batches(500000, columns=['geometry', 'bbox', 'subtype', 'class', 'subclass', 'names', 'routes', 'speed_limits']): got.append(inside(pa.Table.from_batches([b])))
 roads = pa.concat_tables(got).drop_columns(['bbox'])
 REF = re.compile(r'^([MNESH])[- ]?(\d{1,3})$')
-for g, st, cl, sub, nm, rt in zip(geoms(roads['geometry']), *(roads[c].to_pylist() for c in ('subtype', 'class', 'subclass', 'names', 'routes'))):
+for g, st, cl, sub, nm, rt, sl in zip(geoms(roads['geometry']), *(roads[c].to_pylist() for c in ('subtype', 'class', 'subclass', 'names', 'routes', 'speed_limits'))):
     if st == 'rail':
         if cl in ('standard_gauge', 'unknown', 'narrow_gauge'): add(g, RAIL, None, None, 1)
         continue
@@ -129,8 +149,11 @@ for g, st, cl, sub, nm, rt in zip(geoms(roads['geometry']), *(roads[c].to_pylist
     if not k or (k == SERVICE and sub in ('parking_aisle', 'driveway')): continue
     refs = [f'{m[1]}-{m[2]}' for r in rt or [] if (m := REF.match((r['ref'] or '').strip()))]
     link = LINK if sub == 'link' else 0
-    add(g, k | link, english(nm), refs[0] if refs and not link else None, 0 if k <= PRIMARY and not link else 1 if k <= TERTIARY and not link else 2)
-log('roads', len(G))
+    along = limits(sl)
+    for a, b, limit in along:
+        add(g if len(along) == 1 else substring(g, a, b, normalized=True), k | link, english(nm), refs[0] if refs and not link else None,
+            0 if k <= PRIMARY and not link else 1 if k <= TERTIARY and not link else 2, limit)
+log('roads', len(G), 'pieces, with a limit', sum(1 for l in L if l))
 
 def nearby(t): return t.filter(pa.array(shapely.intersects_xy(near, *middle(t))))
 w = nearby(load('water', ['geometry', 'bbox', 'subtype', 'class']).filter(pc.field('subtype') != 'ocean'))
@@ -244,7 +267,7 @@ log('tiles to make', len(jobs))
 with mp.Pool(4) as pool: made = [r for r in pool.imap_unordered(make_tile, jobs, chunksize=32) if r[2]]
 log('tiles made', len(made))
 
-blob = bytearray(struct.pack('<8sI', b'RAAHMAP1', len(LEVELS)) + bytes(4 * 3 * len(LEVELS) + 8 + 12))
+blob = bytearray(struct.pack('<8sI', b'RAAHMAP2', len(LEVELS)) + bytes(4 * 3 * len(LEVELS) + 8 + 12))
 pos = 12
 for lv, (z, _, _) in enumerate(LEVELS):
     rows = sorted((k, d) for l, k, d in made if l == lv); idx = []

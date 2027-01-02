@@ -87,18 +87,23 @@ object Maps {
 
     private var near: Pair<Long, List<Shape>>? = null
 
+    /** All roads of one tile of the closest level. The last tile is kept, because a car stays in it for minutes. Only on the map thread. */
+    internal fun roads(f: MapFile, x: Int, y: Int): List<Shape> {
+        val key = (x.toLong() shl 32) or y.toLong()
+        return (near?.takeIf { it.first == key } ?: (key to f.shapes(2, x, y).filter { it.kind <= Kind.SERVICE }).also { near = it }).second
+    }
+
     /** The name or number of the road at [s], or null. Only on the map thread. */
     fun roadAt(f: MapFile, s: Spot): String? {
         val size = (WORLD shr f.tileZoom(2)).toDouble()
         val x = floor(s.x / size).toInt(); val y = floor(s.y / size).toInt()
-        val key = (x.toLong() shl 32) or y.toLong()
-        val shapes = (near?.takeIf { it.first == key } ?: (key to f.shapes(2, x, y).filter { it.kind <= Kind.STREET && !it.link && (it.name ?: it.ref) != null }).also { near = it }).second
         val metre = 4096 / size * (100 / s.metresTo(Spot(s.x + 100, s.y)))
         val px = (s.x / size - x) * 4096; val py = (s.y / size - y) * 4096
         // Within 25 metres. Of two roads side by side, the larger one is the likelier.
         var best = 25.0
         var name: String? = null
-        for (r in shapes) {
+        for (r in roads(f, x, y)) {
+            if (r.kind > Kind.STREET || r.link || (r.name ?: r.ref) == null) continue
             val a = r.rings[0]
             for (i in 2 until a.size step 2) {
                 val dx = (a[i] - a[i - 2]).toDouble(); val dy = (a[i + 1] - a[i - 1]).toDouble()

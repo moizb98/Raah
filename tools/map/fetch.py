@@ -11,7 +11,7 @@ s3=fs.S3FileSystem(anonymous=True,region='us-west-2',proxy_options=o)
 BOX=60.8,77.9,23.6,37.2       # west, east, south, north of Pakistan
 SEA=50.0,82.0,15.0,31.0       # the sea is shown somewhat further out
 B='overturemaps-us-west-2/release/2026-12-16.0/'
-JOBS={'segment':('theme=transportation/type=segment',['id','geometry','bbox','subtype','class','subclass','names','routes','road_flags','level_rules']),
+JOBS={'segment':('theme=transportation/type=segment',['id','geometry','bbox','subtype','class','subclass','names','routes','road_flags','level_rules','speed_limits']),
 'division':('theme=divisions/type=division',['id','geometry','bbox','country','region','subtype','class','names','population','local_type']),
 'division_area':('theme=divisions/type=division_area',['id','geometry','bbox','country','subtype','class','names']),
 'place':('theme=places/type=place',['id','geometry','bbox','names','basic_category','taxonomy','sources','confidence','addresses','brand','operating_status']),

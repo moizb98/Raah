@@ -63,6 +63,40 @@ class MapTest {
         assertTrue("petrol within 2 km of central Lahore, ${d[0]}", d[0] < 2000)
     }
 
+    private fun near(lat: Double, lon: Double, heading: Float): List<Candidate> {
+        val s = Spot.of(lat, lon); val size = (WORLD shr map.tileZoom(2)).toDouble()
+        return roadsAt(tile(2, s).filter { it.kind <= Kind.SERVICE }, size, (s.x / size).toInt(), (s.y / size).toInt(), s, heading)
+    }
+
+    @Test fun `the map knows the limit of a motorway, and says nothing for a road without one`() {
+        // The M-2 north of Lahore runs north there.
+        val m2 = near(31.63717, 74.20689, 2f)
+        assertEquals(OnRoad("M2 Motorway", 120), m2.first().road)
+        assertTrue("a road across the way does not count", near(31.63717, 74.20689, 92f).none { it.road.name == "M2 Motorway" })
+        val canal = near(31.51276, 74.31969, 41f).first().road; assertEquals(70, canal.limit)
+        assertEquals("the other side of the canal", 0, near(31.51249, 74.3201, 218f).first().road.limit)
+        assertTrue("only sensible limits are in the map", listOf(lahore, karachi).flatMap { tile(2, it) }.all { it.limit == 0 || it.limit in 20..120 && it.limit % 5 == 0 })
+        assertTrue("towns and water have none", tile(0, lahore).all { it.limit == 0 })
+    }
+
+    @Test fun `two roads too close to tell apart keep the old one or say nothing`() {
+        val k = RoadKeeper(); val main = OnRoad("Main", 80); val side = OnRoad("Side", 0); val over = OnRoad("Flyover", 60)
+        fun at(vararg r: Pair<OnRoad, Double>) = k.reading(r.map { Candidate(it.first, it.second) }.sortedBy { it.score })
+        repeat(5) { assertNull("not known which", at(main to 4.0, side to 6.0)) }
+        assertNull(at(main to 2.0, side to 15.0)); assertNull(at(main to 2.0)); assertEquals("after three readings", main, at(main to 3.0))
+        repeat(5) { assertEquals("stays on its road beside another", main, at(over to 1.0, main to 4.0)) }
+        assertEquals(main, at(over to 1.0)); assertEquals("one wrong reading changes nothing", main, at(main to 2.0))
+        at(over to 1.0); at(over to 1.0); assertEquals(over, at(over to 1.0))
+        at(); at(); assertNull("off every road", at())
+    }
+
+    @Test fun `own limits are written and read, and count only in their area`() {
+        val l = listOf(OwnLimit("Mall Road", 0, 361, 207, 60), OwnLimit("Canal | Bank", 70, 361, 207, 0))
+        assertEquals(l, OwnLimit.decode(OwnLimit.encode(l))); assertEquals(emptyList<OwnLimit>(), OwnLimit.decode(null)); assertEquals(emptyList<OwnLimit>(), OwnLimit.decode("x|1|2"))
+        assertTrue(l[0].fits(OnRoad("Mall Road", 0), 362, 206)); assertFalse(l[0].fits(OnRoad("Mall Road", 0), 364, 207)); assertFalse(l[0].fits(OnRoad("Mall Road", 50), 361, 207))
+        assertTrue("Karachi is another area", kotlin.math.abs(OwnLimit.area(lahore.x) - OwnLimit.area(karachi.x)) > 1)
+    }
+
     @Test fun `distances read well`() {
         assertEquals("50 m", MapActivity.distance(10.0)); assertEquals("1.2 km", MapActivity.distance(1234.0)); assertEquals("1020 km", MapActivity.distance(1_020_400.0))
     }

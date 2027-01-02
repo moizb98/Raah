@@ -29,9 +29,9 @@ class ChimeGate {
     private var armed = true
     private var overSince: Long? = null
 
-    /** True when the chime is due. A new limit starts afresh. */
-    fun reading(kmh: Int, limit: Int, atMs: Long): Boolean {
-        if (limit != this.limit) { this.limit = limit; armed = true; overSince = null }
+    /** True when the chime is due. A new limit starts afresh, and the driver gets [grace] ms to slow down to it. */
+    fun reading(kmh: Int, limit: Int, atMs: Long, grace: Long = 0): Boolean {
+        if (limit != this.limit) { this.limit = limit; armed = true; overSince = if (kmh > limit) atMs + grace else null }
         if (limit <= 0) return false
         if (kmh <= limit) {
             overSince = null
@@ -50,7 +50,7 @@ class ChimeGate {
     }
 }
 
-/** The speed chime. The limit is the owner's own choice; Raah does not know the limit of the road. */
+/** The speed chime. The limit is the owner's own choice. If they want, the road's limit counts instead where it is known. */
 object Chime {
     private const val RATE = 44100
     private val gate = ChimeGate()
@@ -60,17 +60,20 @@ object Chime {
     /** In km/h, 0 when off. It is compared with the speed on the home screen, matched to the speedometer. */
     fun limit(c: Context) = Store.int(c, "chime.limit", 0).let { if (it <= 0) 0 else it.coerceIn(LOWEST, HIGHEST) }
     fun setLimit(c: Context, kmh: Int) = Store.put(c, "chime.limit" to (if (kmh <= 0) 0 else kmh.coerceIn(LOWEST, HIGHEST)).toString())
+    fun follows(c: Context) = Store.on(c, "chime.follow", false)
+    /** The limit that counts at this moment. */
+    fun limitNow(c: Context) = (if (follows(c)) RoadLimit.now(c) else null) ?: limit(c)
     fun muted(c: Context) = Store.on(c, "chime.muted", false)
     fun mute(c: Context, on: Boolean) = Store.putOn(c, "chime.muted", on)
 
-    fun isOver(c: Context): Boolean = limit(c).let { l -> l > 0 && (Drive.speed()?.let { matched(it, Store.speedMatch(c)) } ?: 0) > l }
+    fun isOver(c: Context): Boolean = limitNow(c).let { l -> l > 0 && (Drive.speed()?.let { matched(it, Store.speedMatch(c)) } ?: 0) > l }
 
     /** One GPS reading, also while another app is in front. Returns true if the limit was just passed and not muted. */
     fun reading(c: Context, l: Location): Boolean {
         if (!l.hasAccuracy() || l.accuracy > 50) return false
         val kmh = matched(shownSpeed(l.speed.toDouble(), 0) ?: return false, Store.speedMatch(c))
         // Muting keeps the count going, so that unmuting above the limit does not chime at once.
-        if (!gate.reading(kmh, limit(c), l.elapsedRealtimeNanos / 1_000_000) || muted(c)) return false
+        if (!gate.reading(kmh, limitNow(c), l.elapsedRealtimeNanos / 1_000_000, if (follows(c)) 5000 else 0) || muted(c)) return false
         play(c)
         return true
     }
@@ -138,7 +141,7 @@ class ChimeKey(private val a: Activity, private val look: Look) : View(a) {
         isClickable = true
         isFocusable = true
         setOnClickListener {
-            if (Chime.limit(a) == 0) a.startActivity(Intent(a, SetupActivity::class.java).putExtra(SetupActivity.PAGE, SetupActivity.SPEED))
+            if (Chime.limitNow(a) == 0) a.startActivity(Intent(a, SetupActivity::class.java).putExtra(SetupActivity.PAGE, SetupActivity.SPEED))
             else { Chime.mute(a, !Chime.muted(a)); refresh() }
         }
         refresh()
@@ -149,7 +152,7 @@ class ChimeKey(private val a: Activity, private val look: Look) : View(a) {
 
     /** Call about once a second. */
     fun refresh() {
-        val l = Chime.limit(a)
+        val l = Chime.limitNow(a)
         val m = Chime.muted(a)
         val o = Chime.isOver(a)
         if (l == limit && m == muted && o == over) return

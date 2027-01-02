@@ -492,6 +492,41 @@ class ScreenTest {
         at(50.0); at(90.0); assertTrue(at(90.0))
     }
 
+    /** Drives along the M-2, where the map says 120, and lets the map's thread answer. */
+    private fun m2(kmh: Double, n: Int): Boolean {
+        var chimed = false
+        for (i in 0 until n) {
+            SystemClock.sleep(1000)
+            val l = Location("gps").apply { latitude = 31.6365 + i * 0.0002; longitude = 74.20689; speed = (kmh / 3.6).toFloat(); bearing = 2f; accuracy = 6f; elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos() }
+            Drive.onLocationChanged(l); RoadLimit.reading(c, l)
+            Maps.worker.submit {}.get(); settle()
+            chimed = Chime.reading(c, l) || chimed
+        }
+        return chimed
+    }
+
+    @Test fun `the road's limit is shown, can be corrected when parked, and the chime can follow it`() {
+        RoadLimit.forget(); Chime.setLimit(c, 80)
+        assertTrue("the owner's own 80", m2(100.0, 5)); assertEquals(120, RoadLimit.now(c))
+        var a = home(); shot(a, "home-limit"); check(a, "limit"); assertTrue(said(a), "Road limit 120." in said(a))
+        // Following the road: 100 is fine where 120 is allowed, and nothing chimes at once after a change.
+        Store.putOn(c, "chime.follow", true); assertFalse(m2(100.0, 4)); assertEquals(120, Chime.limitNow(c))
+        RoadsActivity.open(a); assertNotEquals(RoadsActivity::class.java.name, shadowOf(a).nextStartedActivity?.component?.className)
+        val p = Robolectric.buildActivity(RoadsActivity::class.java).setup().get()
+        fun press(s: String) = all(p.findViewById(android.R.id.content)).filterIsInstance<TextView>().first { it.text.toString() == s }.performClick()
+        press("90"); assertEquals("not while moving", 120, RoadLimit.now(c))
+        SystemClock.sleep(1000); m2(0.0, 2); shot(p, "roads"); check(p, "roads"); press("90"); shot(p, "roads-own"); check(p, "roads own")
+        assertEquals(90, RoadLimit.now(c))
+        assertFalse("time to slow down first", m2(100.0, 4)); assertTrue(m2(100.0, 5))
+        m2(0.0, 2); press("No sign on this road"); assertNull(RoadLimit.now(c)); assertEquals("then the owner's own", 80, Chime.limitNow(c))
+        press("As in the map: 120"); assertEquals(120, RoadLimit.now(c))
+        SystemClock.sleep(11_000); assertNull("GPS is gone", RoadLimit.now(c))
+        a = home(); assertFalse("Road limit" in said(a))
+        RoadLimit.forget(); val e = Robolectric.buildActivity(RoadsActivity::class.java).setup().get(); shot(e, "roads-none"); check(e, "no roads")
+    }
+
+    @Test @Config(qualifiers = "w640dp-h696dp-land-mdpi") fun `road limits in split-screen`() { RoadLimit.forget(); m2(100.0, 5); val a = Robolectric.buildActivity(RoadsActivity::class.java).setup().get(); shot(a, "roads-split"); check(a, "roads split") }
+
     @Test fun `Raah dims itself at night only when the unit has not`() {
         fun level(unit: Int, night: String, dim: String = "1"): Float {
             Settings.System.putInt(c.contentResolver, Settings.System.SCREEN_BRIGHTNESS, unit)

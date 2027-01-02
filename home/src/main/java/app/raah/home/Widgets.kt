@@ -148,7 +148,7 @@ abstract class Gauge(protected val deck: Deck, private val wide: Float, private 
 
 /** The speed dial. A mark shows the speed of the chime. Below the number: the drive, or the bell while it matters. */
 class SpeedGauge(deck: Deck) : Gauge(deck, ROUND, ROUND) {
-    private data class Now(val kmh: Int?, val match: Int, val note: String, val limit: Int, val muted: Boolean, val card: TripCard, val urgent: Boolean)
+    private data class Now(val kmh: Int?, val match: Int, val note: String, val limit: Int, val muted: Boolean, val card: TripCard, val urgent: Boolean, val sign: Int?)
     private var v = value()
     private var at = 0f
     private var sweep = -1f
@@ -171,7 +171,7 @@ class SpeedGauge(deck: Deck) : Gauge(deck, ROUND, ROUND) {
             !Drive.hasGps(a) -> "GPS not available"
             !Drive.isOn(a) -> "Location is switched off"
             else -> Drive.waiting()
-        }, Chime.limit(a), Chime.muted(a), TripCard.now(a), urgent(Services.all(a)) != null)
+        }, Chime.limitNow(a), Chime.muted(a), TripCard.now(a), urgent(Services.all(a)) != null, if (RoadLimit.shown(a)) RoadLimit.now(a) else null)
     }
 
     override fun read(): Any = value()
@@ -220,6 +220,11 @@ class SpeedGauge(deck: Deck) : Gauge(deck, ROUND, ROUND) {
             val w = lines(v.note)
             w.forEachIndexed { i, t -> pen.text(c, t, 0f, 46f + i * 21, 18f, Color.WHITE) }
         }
+        v.sign?.let {
+            // The limit of the road, as on its signs.
+            c.drawCircle(0f, -79f, 27f, pen.fill(Color.rgb(226, 228, 232))); c.drawCircle(0f, -79f, 24f, pen.line(Color.rgb(205, 32, 38), 6f))
+            pen.text(c, "$it", 0f, if (it > 99) -72.5f else -70.5f, if (it > 99) 19f else 25f, Color.rgb(12, 14, 18), Type.glassBold)
+        }
         if (bellShown) {
             c.save(); c.translate(0f, 122f)
             val col = if (v.muted) Pen.SOFT else AMBER
@@ -236,6 +241,7 @@ class SpeedGauge(deck: Deck) : Gauge(deck, ROUND, ROUND) {
 
     override fun tap(x: Float, y: Float) {
         if (y > 88 && bellShown) { Chime.mute(deck.a, !v.muted); refresh() }
+        else if (v.sign != null && y < -44 && abs(x) < 48) RoadsActivity.open(deck.a)
         else if (y > 88) deck.act.drives(if (v.urgent) TripsActivity.SERVICE else TripsActivity.DRIVE)
         else deck.act.sport()
     }
@@ -243,7 +249,7 @@ class SpeedGauge(deck: Deck) : Gauge(deck, ROUND, ROUND) {
     override fun says(): String {
         val n = value()
         val chime = if (n.limit == 0) "" else " Chime at ${n.limit}${if (n.muted) ", muted" else ""}."
-        return (n.kmh?.let { "Speed $it km/h" + if (n.match == 0) "." else ", GPS ${if (n.match > 0) "+" else ""}${n.match}%." } ?: "Speed not known. ${n.note}.") + chime + " ${n.card.title} ${n.card.distance}, ${n.card.time}. ${n.card.note}."
+        return (n.kmh?.let { "Speed $it km/h" + if (n.match == 0) "." else ", GPS ${if (n.match > 0) "+" else ""}${n.match}%." } ?: "Speed not known. ${n.note}.") + (n.sign?.let { " Road limit $it." } ?: "") + chime + " ${n.card.title} ${n.card.distance}, ${n.card.time}. ${n.card.note}."
     }
 
     companion object {

@@ -12,6 +12,8 @@
 | ☐ | Tap the artwork, then swipe across it, then hold it | It plays or pauses, then another widget comes, then the list of widgets opens |
 | ☐ | Play a song and watch the home screen for a minute, parked | The artwork turns slowly and the waves move. Opening an app is still quick. Then read the "Moving pictures" line in Raah settings > Car log |
 | ☐ | All apps > Raah settings > Your apps: change a button, its colour and the number of buttons | The home screen shows them. They are still there after the key was off |
+| ☐ | On a motorway or the GT Road, a passenger watches the small round sign on the speed dial | It shows the same limit as the signs on the road, a few seconds after a change. Note where it is wrong, and whether it picks the wrong road beside a flyover or service road |
+| ☐ | Park after a drive, then Raah settings > Speed > Set or correct a road | Your last roads are listed. Set one; its sign appears the next time you drive there |
 | ☐ | On a drive, a passenger looks at the dial and the light around the capsule | Both follow the speed without jumps, and can be read in sunlight |
 | ☐ | Raah settings > Welcome > Hear the words, without internet | A voice says your words. If it says that the unit could not make a voice, send the Car log |
 | ☐ | Tap the song in the middle of the home screen, then "Let Raah judge" | After about 10 seconds a mood lights up, or Raah says that this unit does not let it hear the music |

@@ -147,6 +147,12 @@ MAPMEM=$(adb shell dumpsys meminfo $PKG | grep -m1 -E "TOTAL" | grep -oE '[0-9]+
 if [ "${MAPMEM:-999999}" -lt 150000 ]; then pass "memory with the map open, ${MAPMEM} KB"; else fail "memory with the map open, ${MAPMEM} KB"; fi
 adb shell input keyevent 4; adb shell am start -W -n $PKG/.HomeActivity >/dev/null; sleep 2
 sleep 5; note "Trip: $(prefs | grep trip | tr '\n' ' ')"; expect "the trip is saved" 'trip.m">[1-9]' "$(prefs)"
+# The M-2 north of Lahore, where the map says 120. The sign must come, and go to the page that corrects it.
+for i in $(seq 0 9); do adb emu geo fix 74.20689 $(awk "BEGIN{printf \"%.5f\", 31.6365 + $i * 0.00018}") 200 8 20 >/dev/null; sleep 1; done; shot 06f-limit
+expect "the road's limit is shown" 'Road limit 120' "$(ui)"
+for i in 1 2 3; do adb emu geo fix 74.20689 31.63812 200 8 0 >/dev/null; sleep 1; done; part "Speed" 50 28; expect "a tap on the sign opens the road's page" 'M2 Motorway' "$(ui)"; shot 06g-roads
+tap "110"; expect "a road's limit can be corrected" 'limit.own">120.*110.M2 Motorway' "$(prefs)"; adb shell input keyevent 4; sleep 1; expect "and the sign shows it" 'Road limit 110' "$(ui)"
+for i in 1 2; do fix 20; done
 # This emulator repeats the last position for ever, so GPS itself is switched off to make the speed old.
 # Android 9 switches GPS through this list; writing location_mode alone changes nothing there.
 adb shell settings put secure location_providers_allowed -gps; sleep 7

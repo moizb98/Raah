@@ -43,8 +43,8 @@ object Kind {
     const val COUNT = 24
 }
 
-/** One line, outline or point, in steps of 1/4096 of its tile. */
-class Shape(val kind: Int, val link: Boolean, val name: String?, val ref: String?, val rings: List<IntArray>)
+/** One line, outline or point, in steps of 1/4096 of its tile. [limit] is a road's speed limit in km/h, 0 when the map does not know it; only the closest level has it. */
+class Shape(val kind: Int, val link: Boolean, val name: String?, val ref: String?, val limit: Int, val rings: List<IntArray>)
 
 class MapFile(source: ByteBuffer) {
     private class Level(val zoom: Int, val count: Int, val index: Int)
@@ -60,7 +60,7 @@ class MapFile(source: ByteBuffer) {
 
     init {
         val magic = ByteArray(8) { b.get(it) }
-        require(String(magic) == "RAAHMAP1") { "not a Raah map" }
+        require(String(magic) == "RAAHMAP2") { "not a Raah map" }
         val n = b.getInt(8)
         levels = List(n) { Level(b.getInt(12 + it * 12), b.getInt(16 + it * 12), b.getInt(20 + it * 12)) }
         val p = 12 + n * 12
@@ -136,8 +136,9 @@ class MapFile(source: ByteBuffer) {
                 val kind = k and 31
                 val name = varint()
                 val ref = varint()
+                val limit = if (kind <= Kind.SERVICE) d[p++].toInt() else 0
                 val rings = if (kind == Kind.WATER || kind == Kind.PARK) List(varint()) { line() } else listOf(line())
-                Shape(kind, k and Kind.LINK != 0, if (name == 0) null else texts[name - 1], if (ref == 0) null else texts[ref - 1], rings)
+                Shape(kind, k and Kind.LINK != 0, if (name == 0) null else texts[name - 1], if (ref == 0) null else texts[ref - 1], limit, rings)
             }
         }
     }

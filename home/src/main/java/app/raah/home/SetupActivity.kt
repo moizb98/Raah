@@ -321,11 +321,15 @@ class SetupActivity : Activity() {
                 if (limit == 0) emptyList() else listOf(ui.button("5 less") { Chime.setLimit(a, limit - 5); keepScroll() }, ui.button("5 more") { Chime.setLimit(a, limit + 5); keepScroll() }),
             4,
         ))
-        if (limit > 0) {
+        switch("Follow the road's limit where it is known", "chime.follow", false)
+        if (limit > 0 || Chime.follows(a)) {
             val muted = Chime.muted(a)
             addView(ui.grid(listOf(ui.button(if (muted) "Muted. Tap to unmute" else "Mute the chime", muted) { Chime.mute(a, !muted); keepScroll() }, ui.button("Hear the chime") { Chime.play(a) }), 2))
         }
-        addView(ui.text("You set the speed yourself. Raah does not know the limit of the road you are on.", 18f, ui.look.soft))
+        addView(ui.text("You set the speed yourself. If the chime follows the road, the road's limit counts instead. Your own speed counts where the road's limit is not known.", 18f, ui.look.soft))
+        head("Road speed limits", "The speed dial shows a small sign where the map knows the limit, and nothing where it does not. Most motorways are known, most roads in Lahore are not. Some are old. The sign on the road always counts.")
+        switch("Show the road's limit", "limit.show", true)
+        addView(ui.grid(listOf(ui.button("Set or correct a road") { RoadsActivity.open(a) }), 1))
         head("Match your speedometer", "GPS measures your true speed. Most cars show a little more than that. Compare both at a steady speed, with a passenger reading, then choose what fits. Distance and trip stay as GPS measures them.")
         choices(listOf(-5, 0, 3, 5, 8, 10, 12, 15).map { it.toString() to if (it == 0) "GPS only" else "${if (it > 0) "+" else ""}$it%" }, Store.speedMatch(a).toString(), 4) { Store.put(a, "speed.match" to it) }
         val m = Store.speedMatch(a)
