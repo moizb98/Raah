@@ -208,7 +208,10 @@ object Watch {
                     // Below the names that every question to the unit's system has in common is the one that says what was asked.
                     val asked = busy.filter { f -> listOf("Binder", "Proxy", "MessageQueue").none { it in f.className } && f.className.startsWith("android") }.take(3).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}" }
                     // Noted at once, because Android may close Raah before it answers again.
-                    Journal.add(app, "Raah does not answer, busy ${if (at != null) "at ${at.fileName}:${at.lineNumber} ${at.methodName}" else "in Android itself"}, $asked")
+                    val note = "Raah does not answer, busy ${if (at != null) "at ${at.fileName}:${at.lineNumber} ${at.methodName}" else "in Android itself"}, $asked"
+                    Journal.add(app, note)
+                    // The car log cannot be saved while the storage itself is what stands still.
+                    Log.w("Raah", note)
                     answer.await()
                     noted++
                     Journal.add(app, "Raah answers again after ${(SystemClock.uptimeMillis() - from) / 1000} s")

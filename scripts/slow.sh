@@ -28,20 +28,25 @@ begin() { # begin <lite> <middle widget>: a fresh Raah as the home app
 }
 report() {
   sleep 6; P=$(adb shell pidof $PKG)
-  if [ "$P" = "$PID" ]; then say "RESULT $1: Raah kept running"; else say "RESULT $1: Raah was CLOSED ($PID to ${P:-none})"; BAD=1; fi
+  if [ "$P" = "$PID" ]; then say "RESULT $1: Raah kept running"; else say "RESULT $1: Raah was CLOSED ($PID to ${P:-none})"; BAD=1
+    for w in $PKG system_server; do [ -f "$OUT/$NAME-$1-$w.txt" ] && python3 scripts/stuck.py "$OUT/$NAME-$1-$w.txt" | cut -c1-170 | sed "s/^/[$NAME] while it stood still, $w: /"; done
+  fi
   H=$(home); say "RESULT $1: home is now $H"; grep -q "$PKG" <<< "$H" || BAD=1
   say "RESULT $1: on screen $(adb shell dumpsys activity activities | grep -m1 mResumedActivity | grep -oE '[a-z.]+/[A-Za-z.]+')"
   adb exec-out screencap -p > "$OUT/$NAME-$1.png"
   adb logcat -b events -d | grep -E "am_crash|am_anr|am_kill|am_proc_died" | grep -i raah | cut -c1-230 | sed "s/^/[$NAME] event: /" | head -6
-  adb logcat -d | grep -E "ANR in|Reason:|Input dispatching timed out|Clearing package preferred|Skipped [0-9]+ frames" | cut -c1-200 | sed "s/^/[$NAME] log: /" | head -8
+  adb logcat -d | grep -E "ANR in|Reason:|Input dispatching timed out|Clearing package preferred|Skipped [0-9]+ frames|Raah does not answer" | cut -c1-260 | sed "s/^/[$NAME] log: /" | head -8
   # Where Raah's screen was waiting when Android gave up on it, and where the unit's system was.
   for t in $(adb shell ls -t /data/anr 2>/dev/null | head -1); do adb shell cat "/data/anr/$t" > "$OUT/$NAME-$1-anr.txt"; grep -A28 '^"main" prio' "$OUT/$NAME-$1-anr.txt" | grep -E '^"main"|  at |waiting' | head -60 | cut -c1-150 | sed "s/^/[$NAME] anr: /"; done; adb shell "rm -f /data/anr/*"
   adb shell cat $DATA/files/journal.txt 2>/dev/null | tail -8 | sed "s/^/[$NAME] car log: /"
 }
 taps() { for i in $(seq 1 "$1"); do timeout 8 adb shell input tap 640 200 >/dev/null 2>&1 & sleep 2; done; }
 
+# What Raah and the unit's system wait for while the storage stands still. Android's own note comes only after it, when nobody waits any more.
+stacks() { sleep 14; for w in $PKG system_server; do P=$(adb shell pidof $w | cut -d' ' -f1); timeout 8 adb shell debuggerd -j "$P" > "$OUT/$NAME-$1-$w.txt" 2>&1; done; }
+
 # Several times, because it depends on the moment.
-for n in 1 2 3 4; do begin 1 song "storage $n"; adb shell "/dev/freeze /data 28; echo storage stood still: \$?" & F=$!; taps 13; wait $F; report "storage-$n"; done
+for n in 1 2 3 4; do begin 1 song "storage $n"; adb shell "/dev/freeze /data 28; echo storage stood still: \$?" & F=$!; stacks "storage-$n" & K=$!; taps 13; wait $F $K; report "storage-$n"; done
 
 begin 1 song system
 S=$(adb shell pidof system_server); adb shell "kill -STOP $S; sleep 12; kill -CONT $S"; report system
