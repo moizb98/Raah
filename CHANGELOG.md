@@ -22,7 +22,7 @@ Newest first. Your version is the number of the download, such as 0.2.55. Every 
 - Music starts by itself, 5 seconds after the welcome. If the phone is not connected yet, Raah keeps asking for two minutes. Press pause once and it stops trying. Switch: Raah settings > Welcome > Music starts by itself. It is on.
 - Road speed limits: the speed dial shows a small round sign with the limit of the road you are on. It works without internet. Where the map does not know the limit, there is no sign. Most motorways and the GT Road are known, most roads in Lahore are not, and some values are old. The sign on the road always counts.
 - Where two roads lie too close to tell apart, such as a flyover or a service road, Raah keeps the limit of the road you were on, or shows nothing.
-- Set or correct a limit yourself, while parked: tap the sign, or Raah settings > Speed > Set or correct a road. It lists your last ten roads. Raah saves your limit with the road's name and a rough area of about 200 km, never your position.
+- Set or correct a limit yourself, while parked: tap the sign, or Raah settings > Speed > Set or correct a road. It lists your last ten roads. Raah saves your limit with the road's name and a rough area (about 200 km, or a few km for small streets), never your position.
 - New switch in Raah settings > Speed: the chime can follow the road's limit. It is off at first. Your own chime speed still counts where the road's limit is not known. After a change of limit you have 5 seconds to slow down before it chimes.
 
 ## 0.2.55 - Raah closing by itself, and the jerky map

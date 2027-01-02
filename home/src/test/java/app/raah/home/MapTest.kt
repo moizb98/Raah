@@ -94,7 +94,9 @@ class MapTest {
         val l = listOf(OwnLimit("Mall Road", 0, 361, 207, 60), OwnLimit("Canal | Bank", 70, 361, 207, 0))
         assertEquals(l, OwnLimit.decode(OwnLimit.encode(l))); assertEquals(emptyList<OwnLimit>(), OwnLimit.decode(null)); assertEquals(emptyList<OwnLimit>(), OwnLimit.decode("x|1|2"))
         assertTrue(l[0].fits(OnRoad("Mall Road", 0), 362, 206)); assertFalse(l[0].fits(OnRoad("Mall Road", 0), 364, 207)); assertFalse(l[0].fits(OnRoad("Mall Road", 50), 361, 207))
-        assertTrue("Karachi is another area", kotlin.math.abs(OwnLimit.area(lahore.x) - OwnLimit.area(karachi.x)) > 1)
+        assertTrue("Karachi is another area", kotlin.math.abs(OwnLimit.area(lahore.x, false) - OwnLimit.area(karachi.x, false)) > 1)
+        assertTrue(OwnLimit.area(karachi.x, true) > 512 && OwnLimit.area(lahore.x, false) < 512)
+        assertTrue("a street in the next scheme", kotlin.math.abs(OwnLimit.area(lahore.x, true) - OwnLimit.area(Spot.of(31.52, 74.25).x, true)) > 1)
     }
 
     @Test fun `distances read well`() {

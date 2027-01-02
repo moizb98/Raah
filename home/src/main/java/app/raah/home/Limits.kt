@@ -20,8 +20,8 @@ import kotlin.math.hypot
 
 // ---------------------------------------------------------------- which road (no Android here, so that it can be tested alone)
 
-/** A road, or the part of it with one limit. [limit] is what the map says in km/h, 0 when it says nothing. */
-data class OnRoad(val name: String?, val limit: Int)
+/** A road, or the part of it with one limit. [limit] is what the map says in km/h, 0 when it says nothing. [small] is a street or less. */
+data class OnRoad(val name: String?, val limit: Int, val small: Boolean = false)
 
 /** A road near the car. A lower [score] is likelier: metres away, and a little more for small roads. */
 class Candidate(val road: OnRoad, val score: Double)
@@ -46,7 +46,7 @@ fun roadsAt(shapes: List<Shape>, size: Double, x: Int, y: Int, s: Spot, heading:
             // North is up, so the direction of a line is measured from there. Either way along it counts.
             val off = abs((Math.toDegrees(atan2(dx, -dy)) - heading).mod(180.0)).let { minOf(it, 180 - it) }
             if (off > 30) continue
-            val road = OnRoad(r.name ?: r.ref, r.limit)
+            val road = OnRoad(r.name ?: r.ref, r.limit, r.kind >= Kind.MINOR)
             val score = d + extra
             if (score < (best[road] ?: Double.MAX_VALUE)) best[road] = score
         }
@@ -85,12 +85,14 @@ class RoadKeeper {
 
 /**
  * A limit that the owner set, for one road where the map says [map]. 0 means no sign. Many towns have a Mall Road, so
- * it counts only in its own area: a square of about 65 km and the ones around it.
+ * it counts only in its own area: a square of about 65 km and the ones around it. Every housing scheme has a Street 5,
+ * so for small roads the square is about 4 km.
  */
 data class OwnLimit(val name: String, val map: Int, val cx: Int, val cy: Int, val kmh: Int) {
     fun fits(r: OnRoad, x: Int, y: Int) = r.name == name && r.limit == map && abs(x - cx) <= 1 && abs(y - cy) <= 1
     companion object {
-        fun area(v: Double) = (v / (WORLD shr 9)).toInt()
+        /** The numbers of the two sizes never meet: in Pakistan the large squares are below 512 and the small ones above 3000. */
+        fun area(v: Double, small: Boolean) = (v / (WORLD shr if (small) 13 else 9)).toInt()
         fun encode(all: List<OwnLimit>) = all.joinToString("\n") { "${it.map}|${it.cx}|${it.cy}|${it.kmh}|${it.name}" }
         fun decode(s: String?): List<OwnLimit> = s.orEmpty().lines().mapNotNull { l ->
             val p = l.split('|', limit = 5); val n = p.take(4).map { it.toIntOrNull() }
@@ -139,7 +141,7 @@ object RoadLimit {
     }
 
     /** The last roads of this drive, newest first, and then the other roads that the owner has set. */
-    fun list(c: Context): List<Driven> = roads + own(c).filter { o -> roads.none { o.fits(it.road, it.cx, it.cy) } }.map { Driven(OnRoad(it.name, it.map), it.cx, it.cy) }
+    fun list(c: Context): List<Driven> = roads + own(c).filter { o -> roads.none { o.fits(it.road, it.cx, it.cy) } }.map { Driven(OnRoad(it.name, it.map, it.cx > 512), it.cx, it.cy) }
 
     /** [kmh] null goes back to what the map says. */
     fun set(c: Context, d: Driven, kmh: Int?) {
@@ -173,7 +175,7 @@ object RoadLimit {
                     keeper.reading(roadsAt(Maps.roads(f, x, y), size, x, y, s, heading))
                 }
             } catch (_: Exception) { null }
-            hand.post { looking = false; at = SystemClock.elapsedRealtime(); arrived(road?.let { Driven(it, OwnLimit.area(s.x), OwnLimit.area(s.y)) }) }
+            hand.post { looking = false; at = t; arrived(road?.let { Driven(it, OwnLimit.area(s.x, it.small), OwnLimit.area(s.y, it.small)) }) }
         }
     }
 
@@ -231,7 +233,7 @@ class RoadsActivity : Activity() {
             }, if (narrow) 1 else 2))
             val own = RoadLimit.ownFor(this@RoadsActivity, now)
             addView(ui.text("Limit on ${now.road.name}", 24f, bold = true).apply { setPadding(0, ui.dp(8), 0, ui.dp(2)) })
-            addView(ui.text("It counts for this road in this area, wherever the map says the same as here.", 18f, look.soft).apply { setPadding(0, 0, 0, ui.dp(10)) })
+            addView(ui.text((if (now.road.small) "It counts within a few kilometres, because many streets share a name." else "It counts for this road in this area, wherever the map says the same as here."), 18f, look.soft).apply { setPadding(0, 0, 0, ui.dp(10)) })
             addView(ui.grid(VALUES.map { v -> ui.button("$v", own?.kmh == v) { set(now, v) } }, if (narrow) 4 else 6))
             addView(ui.grid(listOf(
                 ui.button(if (now.road.limit > 0) "As in the map: ${now.road.limit}" else "As in the map: not known", own == null) { set(now, null) },

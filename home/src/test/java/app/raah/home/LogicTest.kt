@@ -110,6 +110,10 @@ class LogicTest {
         assertEquals(1, go(81, 82, 90, 85)); assertEquals("hovering at the limit", 0, go(79, 81, 82, 78, 83, 84, 76, 90, 90))
         assertEquals("slowed to 75", 1, go(75, 81, 82, 83)); assertEquals("a lower limit counts afresh", 1, go(83, 83, 83, limit = 70))
         assertEquals("off", 0, go(150, 150, 150, limit = 0))
+        val lost = ChimeGate(); var s = 0L
+        fun road(limit: Int, kmh: Int, n: Int) = (1..n).count { s += 1000; lost.reading(kmh, limit, s, 5000) }
+        assertEquals(1, road(120, 125, 9)); road(0, 125, 9); assertEquals("the same limit is back after an interchange", 0, road(120, 125, 20))
+        road(0, 110, 3); assertEquals("slowed down in between", 1, road(120, 125, 9)); road(0, 125, 130); assertEquals("much later", 1, road(120, 125, 9))
         val twice = ChimeGate(); assertFalse(twice.reading(90, 80, 5000)); assertFalse("the same moment sent twice", twice.reading(90, 80, 5010))
         val pcm = Chime.notes(); assertTrue(levelDb(pcm) > -30); assertTrue(pcm.maxOf { abs(it.toInt()) } <= 29001)
     }

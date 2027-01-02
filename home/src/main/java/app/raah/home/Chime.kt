@@ -28,11 +28,17 @@ class ChimeGate {
     private var limit = 0
     private var armed = true
     private var overSince: Long? = null
+    /** The limit that chimed last and has not been slowed down for, and when it last counted. */
+    private var told = 0
+    private var toldAt = 0L
 
     /** True when the chime is due. A new limit starts afresh, and the driver gets [grace] ms to slow down to it. */
     fun reading(kmh: Int, limit: Int, atMs: Long, grace: Long = 0): Boolean {
-        if (limit != this.limit) { this.limit = limit; armed = true; overSince = if (kmh > limit) atMs + grace else null }
+        if (kmh <= told - REARM) told = 0
+        // The road may be lost for a moment at an interchange. The same limit then does not chime again.
+        if (limit != this.limit) { this.limit = limit; armed = limit != told || atMs - toldAt > 120_000; overSince = if (kmh > limit) atMs + grace else null }
         if (limit <= 0) return false
+        if (limit == told) toldAt = atMs
         if (kmh <= limit) {
             overSince = null
             if (kmh <= limit - REARM) armed = true
@@ -40,7 +46,7 @@ class ChimeGate {
         }
         val since = overSince ?: atMs.also { overSince = it }
         if (!armed || atMs - since < HOLD_MS) return false
-        armed = false
+        armed = false; told = limit; toldAt = atMs
         return true
     }
 
