@@ -13,8 +13,14 @@ adb shell settings put global hide_error_dialogs 1
 adb uninstall $PKG >/dev/null 2>&1; adb install -r "$APK" >/dev/null || exit 1
 for p in ACCESS_FINE_LOCATION READ_EXTERNAL_STORAGE; do adb shell pm grant $PKG android.permission.$p; done
 adb shell cmd notification allow_listener $PKG/$PKG.MediaAccessService
-adb push /tmp/freeze /dev/freeze >/dev/null; adb shell chmod 755 /dev/freeze
-adb install -r /tmp/song.apk >/dev/null; adb shell am start-foreground-service app.raah.probe/.TestSongService >/dev/null
+adb install -r /tmp/song.apk >/dev/null
+ready() { adb push /tmp/freeze /dev/freeze >/dev/null; adb shell chmod 755 /dev/freeze; adb shell am start-foreground-service app.raah.probe/.TestSongService >/dev/null; }
+again() { # A new start of the unit.
+  timeout 20 adb reboot; sleep 5; timeout 120 adb wait-for-device
+  for i in $(seq 1 60); do [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
+  timeout 10 adb root >/dev/null 2>&1; sleep 2; timeout 30 adb wait-for-device; adb shell input keyevent 82; sleep 5; ready
+}
+ready
 OWNER=$(adb shell stat -c %u $DATA)
 
 home() { adb shell cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN | tail -1; }
@@ -28,6 +34,7 @@ begin() { # begin <lite> <middle widget>: a fresh Raah as the home app
 }
 report() {
   sleep 6; P=$(adb shell pidof $PKG)
+  [ -f "$OUT/$NAME-$1-$PKG.txt" ] && say "threads noted: $(grep -c '^"' "$OUT/$NAME-$1-$PKG.txt") of Raah, $(grep -c '^"' "$OUT/$NAME-$1-system_server.txt") of the system"
   if [ "$P" = "$PID" ]; then say "RESULT $1: Raah kept running"; else say "RESULT $1: Raah was CLOSED ($PID to ${P:-none})"; BAD=1
     for w in $PKG system_server; do [ -f "$OUT/$NAME-$1-$w.txt" ] && python3 scripts/stuck.py "$OUT/$NAME-$1-$w.txt" | cut -c1-170 | sed "s/^/[$NAME] while it stood still, $w: /"; done
   fi
@@ -45,8 +52,8 @@ taps() { for i in $(seq 1 "$1"); do timeout 8 adb shell input tap 640 200 >/dev/
 # What Raah and the unit's system wait for while the storage stands still. Android's own note comes only after it, when nobody waits any more.
 stacks() { sleep 14; for w in $PKG system_server; do P=$(adb shell pidof $w | cut -d' ' -f1); timeout 8 adb shell debuggerd -j "$P" > "$OUT/$NAME-$1-$w.txt" 2>&1; done; }
 
-# Several times, because it depends on the moment.
-for n in 1 2 3 4; do begin 1 song "storage $n"; adb shell "/dev/freeze /data 28; echo storage stood still: \$?" & F=$!; stacks "storage-$n" & K=$!; taps 13; wait $F $K; report "storage-$n"; done
+# Several times, because it depends on the moment. Raah was only ever closed in the first freeze after a start of the unit, so each time the unit starts again.
+for n in 1 2 3 4; do [ $n = 1 ] || again; begin 1 song "storage $n"; adb shell "/dev/freeze /data 28; echo storage stood still: \$?" & F=$!; stacks "storage-$n" & K=$!; taps 13; wait $F $K; report "storage-$n"; done
 
 begin 1 song system
 S=$(adb shell pidof system_server); adb shell "kill -STOP $S; sleep 12; kill -CONT $S"; report system
