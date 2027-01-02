@@ -183,6 +183,7 @@ class MusicActivity : Activity() {
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, permissions, results)
+        Ear.askAgain()
         hearing = ""
         refresh()
     }

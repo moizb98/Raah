@@ -37,10 +37,8 @@ begin() { # begin <lite> <middle widget>: a fresh Raah as the home app
 }
 report() {
   sleep 6; P=$(adb shell pidof $PKG)
-  [ -f "$OUT/$NAME-$1-$PKG.txt" ] && say "threads noted: $(grep -c 'sysTid=' "$OUT/$NAME-$1-$PKG.txt") of Raah, $(grep -c 'sysTid=' "$OUT/$NAME-$1-system_server.txt") of the system"
-  if [ "$P" = "$PID" ]; then say "RESULT $1: Raah kept running"; else say "RESULT $1: Raah was CLOSED ($PID to ${P:-none})"; BAD=1
-    for w in $PKG system_server; do [ -f "$OUT/$NAME-$1-$w.txt" ] && { cat "$OUT/$NAME-$1-$w-still.txt"; python3 scripts/stuck.py "$OUT/$NAME-$1-$w.txt"; } | cut -c1-230 | sed "s/^/[$NAME] while it stood still, $w: /"; done
-  fi
+  if [ -f "$OUT/$NAME-$1-system.txt" ]; then { cat "$OUT/$NAME-$1-system-still.txt"; python3 scripts/stuck.py "$OUT/$NAME-$1-system.txt"; } | cut -c1-230 | sed "s/^/[$NAME] while it stood still, the system: /"; fi
+  if [ "$P" = "$PID" ]; then say "RESULT $1: Raah kept running"; else say "RESULT $1: Raah was CLOSED ($PID to ${P:-none})"; BAD=1; fi
   H=$(home); say "RESULT $1: home is now $H"; grep -q "$PKG" <<< "$H" || BAD=1
   say "RESULT $1: on screen $(adb shell dumpsys activity activities | grep -m1 mResumedActivity | grep -oE '[a-z.]+/[A-Za-z.]+')"
   adb exec-out screencap -p > "$OUT/$NAME-$1.png"
@@ -52,14 +50,14 @@ report() {
 }
 taps() { for i in $(seq 1 "$1"); do timeout 8 adb shell input tap 640 200 >/dev/null 2>&1 & sleep 2; done; }
 
-# What Raah and the unit's system wait for while the storage stands still. Android's own note comes only after it, when nobody waits any more.
+# When Raah notes that it does not answer, this looks at what the unit's system waits for at that moment. Not before, because looking stops a program for some seconds itself.
 stacks() {
-  sleep 14
-  for w in $PKG system_server; do P=$(adb shell pidof $w | cut -d' ' -f1); F="$OUT/$NAME-$1-$w"
-    # The threads that stand still in the kernel, with the place, and then what every thread was doing.
-    timeout 8 adb shell "for t in /proc/$P/task/*; do grep -q '^State:.D' \$t/status && echo \"\${t##*/} \$(cat \$t/comm) \$(cat \$t/wchan) \$(head -4 \$t/stack | tr '\n' ' ')\"; done" > "$F-still.txt" 2>&1
-    timeout 10 adb shell debuggerd -b "$P" > "$F.txt" 2>&1
-  done
+  local P F="$OUT/$NAME-$1-system"
+  for i in $(seq 1 24); do sleep 1; timeout 5 adb logcat -d -s Raah:W | grep -q "does not answer" && break; done
+  [ "$i" = 24 ] && return
+  P=$(adb shell pidof system_server)
+  timeout 8 adb shell "for t in /proc/$P/task/*; do grep -q '^State:.D' \$t/status && echo \"\${t##*/} \$(cat \$t/comm) \$(cat \$t/wchan)\"; done" > "$F-still.txt" 2>&1
+  timeout 20 adb shell debuggerd -b "$P" > "$F.txt" 2>&1
 }
 
 # Several times, because it depends on the moment. Raah was only ever closed in the first freeze after it was installed, so each time it is new.

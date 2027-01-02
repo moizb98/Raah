@@ -136,5 +136,12 @@ class Ear(private val c: Context, private val changed: () -> Unit) {
     fun stop() { try { tool?.enabled = false; tool?.release() } catch (_: Exception) { }; tool = null }
     private fun set(s: State) { if (s != state) { state = s; changed() } }
 
-    companion object { fun allowed(c: Context) = c.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED }
+    companion object {
+        private lateinit var app: Context
+        /** The music screen asks every second, and once the unit's system took 21 seconds to answer this. So the screen never waits for it. */
+        private val given = Kept(false) { app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED }
+        fun allowed(c: Context): Boolean { app = c.applicationContext; return given.get() }
+        /** After the owner has answered Android's question. */
+        fun askAgain() = given.forget()
+    }
 }
