@@ -172,6 +172,10 @@ object Sound {
 
     fun stop() { turn++ }
 
+    private val sounding = java.util.concurrent.atomic.AtomicInteger()
+    /** From the moment the sound is asked for until its end. */
+    val busy get() = sounding.get() > 0
+
     private fun volume(c: Context) = c.getSystemService(AudioManager::class.java).let { "${it.getStreamVolume(AudioManager.STREAM_MUSIC)} of ${it.getStreamMaxVolume(AudioManager.STREAM_MUSIC)}" }
 
     /** [wait] is in seconds. */
@@ -181,20 +185,23 @@ object Sound {
         val mine = ++turn
         val voice = Voice.sound(app)
         if (kind == "off" && voice == null) return
-        thread(name = "welcome-sound") {
-            val first = if (kind == "off") null else (if (kind == "own") own(app) else null) ?: (RATE to chime())
-            // The words start soon after the sound, which is made softer below them.
-            val (rate, pcm) = if (first == null) voice!! else if (voice == null) first else mix(first, voice, VOICE_AT)
-            Thread.sleep(wait * 1000L)
-            // Right after a full start the sound system may not be ready, so try for a few seconds.
-            val h = Hearing(app)
-            for (attempt in 1..12) {
-                if (turn != mine) return@thread Journal.add(app, "Welcome sound skipped")
-                if (playOnce(rate, pcm, mine, h)) return@thread Journal.add(app, (if (turn == mine) "Welcome sound played" else "Welcome sound skipped by a touch") + " (try $attempt, music volume ${volume(app)}${h.story()})")
-                Thread.sleep(500)
-            }
-            Journal.add(app, "Welcome sound failed 12 times")
+        sounding.incrementAndGet()
+        thread(name = "welcome-sound") { try { welcome(app, kind, voice, mine, wait) } finally { sounding.decrementAndGet() } }
+    }
+
+    private fun welcome(app: Context, kind: String, voice: Pair<Int, ShortArray>?, mine: Int, wait: Int) {
+        val first = if (kind == "off") null else (if (kind == "own") own(app) else null) ?: (RATE to chime())
+        // The words start soon after the sound, which is made softer below them.
+        val (rate, pcm) = if (first == null) voice!! else if (voice == null) first else mix(first, voice, VOICE_AT)
+        Thread.sleep(wait * 1000L)
+        // Right after a full start the sound system may not be ready, so try for a few seconds.
+        val h = Hearing(app)
+        for (attempt in 1..12) {
+            if (turn != mine) return Journal.add(app, "Welcome sound skipped")
+            if (playOnce(rate, pcm, mine, h)) return Journal.add(app, (if (turn == mine) "Welcome sound played" else "Welcome sound skipped by a touch") + " (try $attempt, music volume ${volume(app)}${h.story()})")
+            Thread.sleep(500)
         }
+        Journal.add(app, "Welcome sound failed 12 times")
     }
 
     /** Only the words, for the settings page. */

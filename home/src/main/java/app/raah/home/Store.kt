@@ -67,7 +67,7 @@ object Store {
     fun lite(c: Context) = on(c, "lite", true)
     /** Everything the owner can choose that shows on the home screen. Values that Raah itself keeps are left out. */
     @Synchronized fun choices(c: Context): Int = all(c).filterKeys { k -> OWN.none { k.startsWith(it) } }.hashCode() * 31 + photoFile(c).lastModified().hashCode()
-    private val OWN = listOf("mark", "trip.", "guard.", "boot.", "voice.", "sound", "welcome", "sport", "best", "brightness", "chime", "fuel.", "service", "setup.", "autostart", "speed.match", "cockpit.", "limit.")
+    private val OWN = listOf("mark", "trip.", "guard.", "boot.", "voice.", "sound", "welcome", "sport", "best", "brightness", "chime", "fuel.", "service", "setup.", "autostart", "autoplay", "speed.match", "cockpit.", "limit.")
     /** What a part of the home screen's capsule shows. */
     fun widget(c: Context, part: Part) = Widget.values().find { it.key == get(c, "cockpit.${part.key}") && it.round == part.round } ?: part.first
     fun putWidget(c: Context, part: Part, w: Widget) = put(c, "cockpit.${part.key}" to w.key)

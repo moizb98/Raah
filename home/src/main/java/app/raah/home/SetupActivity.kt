@@ -254,6 +254,8 @@ class SetupActivity : Activity() {
             head("Start of the sound", "If you miss the sound after a long stop, let it start a little later.")
             choices(listOf("0" to "Right away", "3" to "3 seconds later", "6" to "6 seconds later"), Store.soundDelay(a).toString(), 3) { Store.put(a, "sound.delay" to it) }
         }
+        head("Then start the music", "Five seconds after the welcome, Raah asks the phone's music to play. If the phone is not connected yet, it keeps asking for two minutes. It leaves the radio and other apps alone if it can hear them.")
+        switch("Music starts by itself", "autoplay", true)
         head("Then open an app", "Raah can open an app by itself once the car has started.")
         choices(listOf("off" to "Stay on Raah", Apps.MUSIC to (Apps.role(a, Apps.MUSIC)?.label ?: "Music app"), Apps.HEADUNIT to (Apps.role(a, Apps.HEADUNIT)?.label ?: "Map app")), Store.autoStart(a), 3) { Store.put(a, "autostart" to it) }
     }

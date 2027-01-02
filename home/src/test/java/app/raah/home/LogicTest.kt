@@ -244,4 +244,12 @@ class LogicTest {
         assertEquals(listOf("a: 1 to 2", "b: nothing to (address) x"), changes(mapOf("a" to "1", "c" to "3"), mapOf("a" to "2", "b" to "01:23:45:67:89:AB x", "c" to "3")))
         assertEquals("nothing about the owner", listOf("last_lat: (hidden) to (hidden)", "place: nothing to (hidden) x"), changes(mapOf("last_lat" to "31.5"), mapOf("last_lat" to "31.6", "place" to "31.52041 x")))
     }
+
+    @Test fun `music waits for the welcome, then for the phone`() {
+        val p = PlayPlan(0); val asked = (1..200).filter { p.step(it * 1000L, it < 9, false) == PlayPlan.Act.ASK }
+        assertEquals("5 seconds after the end, then every 4", listOf(14, 18, 22), asked.take(3)); assertTrue(asked.last() <= 129)
+        assertEquals(PlayPlan.Act.DONE, PlayPlan(0).step(1000, true, true))
+        val stuck = PlayPlan(0); assertEquals("a welcome that never ends", 65, (1..200).first { stuck.step(it * 1000L, true, false) == PlayPlan.Act.ASK })
+        val late = PlayPlan(0); assertEquals(PlayPlan.Act.GIVE_UP, (1..200).map { late.step(it * 1000L, false, false) }.last())
+    }
 }

@@ -56,12 +56,14 @@ object Starter {
 
     fun slept(c: Context) {
         Journal.add(c, "Screen off")
+        AutoPlay.cancel()
         if (handled(c)) mark(c, true)
     }
 
     private fun begin(c: Context, off: Long?, greet: Boolean, openAlways: Boolean) {
         if (newTripDue(off)) Drive.newTrip(c, true)
         if (!greet) return Journal.add(c, "No welcome: Raah is not the home screen")
+        AutoPlay.keyOn(c)
         if (welcomeDue(Store.welcome(c), Store.welcomeAfter(c), off)) WelcomeActivity.play(c)
         else {
             Journal.add(c, if (Store.welcome(c)) "No welcome: off for less than ${Store.welcomeAfter(c)} min" else "No welcome: switched off")

@@ -250,11 +250,32 @@ object Music {
 
     /** Sends a clear "play" or "pause", never a toggle, so that asking a second time can do no harm. */
     fun setPlaying(c: Context, want: Boolean) {
+        AutoPlay.cancel()
         handler.removeCallbacksAndMessages(null)
         val app = c.applicationContext
         tellPlayer { sendPlay(app, want) }
         // In the car the unit took up to three seconds to report a change.
         if (hasAccess(app)) handler.postDelayed({ tellPlayer { session(app)?.let { if (playing(it) != want) sendPlay(app, want) } } }, 3500)
+    }
+
+    /** What kept the music from starting by itself, for the car log. */
+    @Volatile var why = "not asked yet"; private set
+
+    /**
+     * For the start by itself. It asks only the music app that the unit itself names: a general "play" could wake any
+     * other app while the phone is not connected yet. Radio or another app that can be heard is left alone.
+     */
+    fun askToPlay(c: Context) {
+        val app = c.applicationContext
+        tellPlayer {
+            val m = session(app)
+            when {
+                m == null -> why = "no music app was ready, perhaps the phone was not connected"
+                playing(m) -> Unit
+                app.getSystemService(AudioManager::class.java).isMusicActive -> why = "another app was playing"
+                else -> { why = "${m.packageName} did not answer, perhaps the phone was not connected"; m.transportControls.play() }
+            }
+        }
     }
 
     private fun tellPlayer(job: () -> Unit) { Back.ask.run(job); if (app != null) heard.soon() }

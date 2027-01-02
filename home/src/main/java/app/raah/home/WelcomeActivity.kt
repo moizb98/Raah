@@ -127,7 +127,7 @@ class WelcomeActivity : Activity(), Choreographer.FrameCallback {
 
     private fun end() {
         if (ended) return
-        ended = true
+        ended = true; open = false
         handler.removeCallbacksAndMessages(null)
         if (!intent.getBooleanExtra(PREVIEW, false)) Apps.autoStart(this)
         finish()
@@ -141,7 +141,7 @@ class WelcomeActivity : Activity(), Choreographer.FrameCallback {
     /** Another app, such as the reverse camera, came to the front. Leave without opening anything. The sound plays to its end. */
     override fun onStop() {
         super.onStop()
-        if (!ended) { Sound.covered(); ended = true; handler.removeCallbacksAndMessages(null); finish() }
+        if (!ended) { Sound.covered(); ended = true; open = false; handler.removeCallbacksAndMessages(null); finish() }
     }
 
     companion object {
@@ -153,7 +153,9 @@ class WelcomeActivity : Activity(), Choreographer.FrameCallback {
         /** Quran 43:13-14. Text and meaning compared with quran.com on 2027-01-01. Do not retype: copy it exactly. */
         const val DUA_ARABIC = "سُبْحَـٰنَ ٱلَّذِى سَخَّرَ لَنَا هَـٰذَا وَمَا كُنَّا لَهُۥ مُقْرِنِينَ وَإِنَّآ إِلَىٰ رَبِّنَا لَمُنقَلِبُونَ"
         const val DUA_ENGLISH = "Glory be to the One Who has subjected these for us, for we could have never done so on our own. And surely to our Lord we will all return."
-        fun play(c: Context) { if (!Apps.tryStart(c, Intent(c, WelcomeActivity::class.java))) Journal.add(c, "Welcome could not open") }
+        /** From the moment the welcome is asked for until it is over. */
+        var open = false; internal set
+        fun play(c: Context) { open = Apps.tryStart(c, Intent(c, WelcomeActivity::class.java)); if (!open) Journal.add(c, "Welcome could not open") }
     }
 }
 

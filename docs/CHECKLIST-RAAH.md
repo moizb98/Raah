@@ -9,6 +9,8 @@
 | ☐ | Open and close five apps from the home screen, with a song playing | Each app opens without a wait, Raah comes back at once, and Android does not ask for the home app again. If it does, photograph Raah settings > Car log |
 | ☐ | Park under the open sky for three minutes | Inside the speed dial, "Waiting for GPS. Sees 7" or similar, and then 0 km/h |
 | ☐ | **Find the volume control** (the ring does not work yet, this finds out why): park, play a Bluetooth song, open Raah settings > Car log and press "Start looking". When it says "Change the volume now", change the volume a few times within 40 seconds: first with the unit's own buttons or slider, then in AGAMA if you can | It ends with a list. Photograph it, and copy Download / Raah / raah-volume.txt to a USB stick or send it from the unit |
+| ☐ | Turn the key off with the music paused, wait five minutes, turn it on and touch nothing | The welcome plays, and about 5 seconds after it the phone's music starts, or as soon as the phone has connected. If not, photograph the "Music" line in Raah settings > Car log |
+| ☐ | Put the car in reverse during the welcome voice | The voice goes on, quieter. Either way, photograph the "Welcome sound" line in the Car log |
 | ☐ | Tap the artwork, then swipe across it, then hold it | It plays or pauses, then another widget comes, then the list of widgets opens |
 | ☐ | Play a song and watch the home screen for a minute, parked | The artwork turns slowly and the waves move. Opening an app is still quick. Then read the "Moving pictures" line in Raah settings > Car log |
 | ☐ | All apps > Raah settings > Your apps: change a button, its colour and the number of buttons | The home screen shows them. They are still there after the key was off |

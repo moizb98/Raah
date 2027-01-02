@@ -45,7 +45,7 @@ class ScreenTest {
     companion object { @JvmStatic @org.junit.BeforeClass fun atOnce() { Back.inline = true } }
 
     @Before fun unit() {
-        Moving.allowed = false
+        Moving.allowed = false; WelcomeActivity.open = false; AutoPlay.cancel()
         // Tests share one process, so forget the position that an earlier test drove to.
         for (f in listOf("location", "reading")) Drive::class.java.getDeclaredField(f).apply { isAccessible = true }.set(null, null)
         listOf("Radio" to "com.hcn.autoradio", "BT Music" to "com.autochips.bluetooth", "Open Headunit" to "com.andrerinas.headunitrevived", "Car Settings" to "com.hcn.autosetting",
@@ -454,6 +454,23 @@ class ScreenTest {
     private fun gps(kmh: Double, gap: Long = 1000) {
         SystemClock.sleep(gap)
         Drive.onLocationChanged(Location("gps").apply { speed = (kmh / 3.6).toFloat(); accuracy = 6f; elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos() })
+    }
+
+    @Test fun `the music starts by itself after the welcome, and not against the owner's wish`() {
+        music()
+        val m = c.getSystemService(android.media.session.MediaSessionManager::class.java).getActiveSessions(null).single()
+        fun state(s: Int) = shadowOf(m).setPlaybackState(PlaybackState.Builder().setState(s, 1000, 1f).build())
+        fun pass(s: Long) = shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(s))
+        state(PlaybackState.STATE_PAUSED)
+        AutoPlay.keyOn(c); pass(4); assertEquals("not asked yet", Music.why)
+        pass(4); assertTrue(Music.why, "com.android.bluetooth did not answer" in Music.why)
+        state(PlaybackState.STATE_PLAYING); pass(2)
+        assertTrue(Journal.read(c).toString(), Journal.read(c).any { "Music started by itself (try 1)" in it })
+        state(PlaybackState.STATE_PAUSED); pass(200); assertEquals("paused later by hand, it stays so", 1, Journal.read(c).count { "by itself" in it })
+        AutoPlay.keyOn(c); pass(130); assertTrue(Journal.read(c).first(), "did not start by itself after" in Journal.read(c).first())
+        val before = Journal.read(c).size
+        AutoPlay.keyOn(c); Music.setPlaying(c, false); pass(200); assertEquals("the owner pressed pause", before, Journal.read(c).size)
+        Store.putOn(c, "autoplay", false); AutoPlay.keyOn(c); pass(200); assertEquals("switched off", before, Journal.read(c).size)
     }
 
     @Test fun `Sport times a run and keeps the best`() {

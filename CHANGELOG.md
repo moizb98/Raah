@@ -4,7 +4,7 @@ Newest first. Your version is the number of the download, such as 0.2.55. Every 
 
 | Version | Date (Pakistan) | In short | In the car |
 |---|---|---|---|
-| Next | not out yet | Welcome sound goes on behind the reverse camera, search for the volume control, road speed limits | |
+| Next | not out yet | Welcome sound goes on behind the reverse camera, search for the volume control, road speed limits, music starts by itself | |
 | 0.2.55 | 2 Jan 2027 | No more closing by itself, lighter map | No crash on a long drive with several stops. Volume ring still does not work. Map not tried yet |
 | 0.2.49 | 2 Jan 2027 | Volume ring tries four ways | Not reported |
 | 0.2.46 and 0.2.47 (the same app) | 2 Jan 2027 | New home screen: the glass cockpit | Closed by itself, jerky map, the unit restarted once |
@@ -19,6 +19,7 @@ Newest first. Your version is the number of the download, such as 0.2.55. Every 
 - The car log says what the unit did to the welcome sound: muted it, held it, changed the volume, or let it play behind another app.
 - New in Raah settings > Car log: "Find the unit's volume control". The unit takes no notice of Android's own volume, so the ring still does not work. This search looks in the unit's own apps and system for the control that does work, listens while you change the volume yourself, and saves what it found in Download / Raah / raah-volume.txt. It changes nothing on the unit. The ring gets connected after that.
 
+- Music starts by itself, 5 seconds after the welcome. If the phone is not connected yet, Raah keeps asking for two minutes. Press pause once and it stops trying. Switch: Raah settings > Welcome > Music starts by itself. It is on.
 - Road speed limits: the speed dial shows a small round sign with the limit of the road you are on. It works without internet. Where the map does not know the limit, there is no sign. Most motorways and the GT Road are known, most roads in Lahore are not, and some values are old. The sign on the road always counts.
 - Where two roads lie too close to tell apart, such as a flyover or a service road, Raah keeps the limit of the road you were on, or shows nothing.
 - Set or correct a limit yourself, while parked: tap the sign, or Raah settings > Speed > Set or correct a road. It lists your last ten roads. Raah saves your limit with the road's name and a rough area of about 200 km, never your position.
