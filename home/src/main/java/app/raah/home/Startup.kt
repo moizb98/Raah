@@ -203,9 +203,10 @@ object Watch {
                 if (!answer.await(3, java.util.concurrent.TimeUnit.SECONDS) && mine == turn) {
                     val busy = android.os.Looper.getMainLooper().thread.stackTrace
                     val at = busy.firstOrNull { it.className.startsWith("app.raah") }
-                    val top = busy.firstOrNull { it.className.startsWith("android") } ?: busy.firstOrNull()
+                    // Below the names that every question to the unit's system has in common is the one that says what was asked.
+                    val asked = busy.filter { f -> listOf("Binder", "Proxy", "MessageQueue").none { it in f.className } && f.className.startsWith("android") }.take(3).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}" }
                     // Noted at once, because Android may close Raah before it answers again.
-                    Journal.add(app, "Raah does not answer, busy at ${at?.fileName}:${at?.lineNumber} ${at?.methodName}, in ${top?.fileName} ${top?.methodName}")
+                    Journal.add(app, "Raah does not answer, busy ${if (at != null) "at ${at.fileName}:${at.lineNumber} ${at.methodName}" else "in Android itself"}, $asked")
                     answer.await()
                     noted++
                     Journal.add(app, "Raah answers again after ${(SystemClock.uptimeMillis() - from) / 1000} s")

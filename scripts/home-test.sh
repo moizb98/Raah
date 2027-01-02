@@ -231,6 +231,16 @@ expect "an app can be chosen to open by itself" 'autostart">headunit' "$(prefs)"
 adb shell input keyevent 3; sleep 2; key_off_on; sleep 8; wait_front "the chosen app opens after the welcome" com.android.settings 20
 adb shell input keyevent 3; sleep 2; raah; tap "Welcome"; tap "Stay on Raah"
 
+# The search for the unit's own volume control, with the volume changed from outside while it listens.
+tap "Car log"; adb shell pm grant $PKG android.permission.WRITE_EXTERNAL_STORAGE; adb shell rm -f /sdcard/Download/Raah/raah-volume.txt; FROM=$(date +%s); tap "Start looking"
+for i in $(seq 1 60); do S=$(ui); grep -q "Change the volume now" <<< "$S" && break; sleep 2; done
+note "Volume search: looked for $(($(date +%s) - FROM)) s"; expect "the volume search asks for a change" "Change the volume now" "$S"; shot 11-volume-search
+adb shell media volume --stream 3 --set 3 >/dev/null 2>&1; sleep 3; adb shell media volume --stream 3 --set 6 >/dev/null 2>&1
+for i in $(seq 1 30); do sleep 2; adb shell ls /sdcard/Download/Raah/raah-volume.txt >/dev/null 2>&1 && break; done; sleep 2; shot 12-volume-found
+adb exec-out cat /sdcard/Download/Raah/raah-volume.txt > "$OUT/raah-volume.txt"
+expect "the volume search notices the change" "moved at .*Android volume" "$(cat "$OUT/raah-volume.txt")"
+note "Volume search: $(wc -l < "$OUT/raah-volume.txt") lines: $(grep '^\* ' "$OUT/raah-volume.txt" | head -12 | cut -c1-160 | tr '\n' '~')"
+
 note "Car log: $(journal | tail -22 | sed -E 's/^.{16}//' | tr '\n' '~')"
 MEM=$(adb shell dumpsys meminfo $PKG | grep -m1 -E "TOTAL" | grep -oE '[0-9]+' | head -1)
 note "Memory in use ${MEM} KB (limit 150000)"

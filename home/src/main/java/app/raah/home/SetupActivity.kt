@@ -336,8 +336,38 @@ class SetupActivity : Activity() {
         val a = this@SetupActivity
         head("Car log", "What the unit did, newest first. If something goes wrong, photograph this page. It has no positions, speeds or songs.")
         addView(ui.text("Unit brightness now: ${Look.brightness(a)}, brightest seen: ${Store.int(a, "brightness.usual", 0)}", 18f).apply { setPadding(0, 0, 0, ui.dp(8)) })
+        findVolume(this)
         val lines = Journal.read(a)
         addView(ui.text(if (lines.isEmpty()) "Nothing noted yet." else lines.joinToString("\n"), 17f))
+    }
+
+    /** This unit ignores Android's volume, so Raah looks on the unit itself for the way that works. */
+    private fun findVolume(c: LinearLayout) = with(c) {
+        val a = this@SetupActivity
+        head("Find the unit's volume control", "Only while parked. Raah looks for about a minute, then asks you to change the volume in AGAMA or with the unit's own buttons. It only looks and listens, and changes nothing.")
+        if (Finder.running) {
+            val step = ui.text(Finder.step, 24f, ui.look.accent, bold = true)
+            addView(step)
+            step.post(object : Runnable {
+                override fun run() {
+                    if (!step.isAttachedToWindow) return
+                    if (!Finder.running) return keepScroll()
+                    step.text = Finder.step; step.postDelayed(this, 500)
+                }
+            })
+        } else {
+            addView(ui.button("Start looking", true) {
+                when {
+                    Drive.moving() -> toast("Please do this when the car is standing still")
+                    android.os.Build.VERSION.SDK_INT < 29 && checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED -> {
+                        toast("Allow storage, then press Start looking again"); ask(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                    }
+                    else -> { Finder.start(a); keepScroll() }
+                }
+            }, LinearLayout.LayoutParams(ui.dp(420), WRAP_CONTENT))
+            if (Finder.result.isNotEmpty()) addView(ui.text(Finder.result.joinToString("\n"), 17f).apply { setPadding(0, ui.dp(10), 0, 0) })
+        }
+        head("Notes")
     }
 
     // ------------------------------------------------------------ actions
