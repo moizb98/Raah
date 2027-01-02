@@ -2,7 +2,9 @@
 
 Raah ("road" in Urdu) is a personal Android home-screen app for one car head unit. It is for my own use, not for sale or the Play Store.
 
-Work in phases. **Build Phase 0 first, then stop** and wait for my test results from the car before starting Phase 1.
+There are no phases. Do the whole of what I ask for in one go, and do not stop to wait for car results unless the work cannot continue without them. Say what still needs checking in the car.
+
+Raah is in `home/`. Raah Test, the finished app that found out what the unit can do, is in `app/`. `CHANGELOG.md` shows what is already built: read it before starting. Where it differs from the feature lists below, the changelog is newer.
 
 ## My setup
 
@@ -10,15 +12,16 @@ Work in phases. **Build Phase 0 first, then stop** and wait for my test results 
 |---|---|
 | Car | Toyota Yaris 1.3 GLi CVT |
 | Head unit | Nakamichi NAM5210, possibly not an original one |
-| Android | 11 (API 30) |
-| RAM | 2 GB |
-| Screen | 10 inch, 720p, landscape (exact resolution to be read in Phase 0) |
+| Android | 9 (API 28). The unit shows "16", but that is only a label |
+| RAM | Reports 6.4 GB, not confirmed. Keep to a 2 GB budget. 32-bit system |
+| Screen | 10 inch, 1280 x 720, 160 dpi, landscape |
 | Installing apps | APK install works |
 | Internet in car | Not always available |
 | Phone | OnePlus Nord CE 5G |
 | Android Auto | Open Headunit, wired only |
-| Bluetooth music app | Only play, next and previous; must stay open for music to play |
-| Key off | The unit loses power and dies immediately |
+| Bluetooth music app | Title, artist and position; play, pause, next, previous. No cover art, no seek. Keeps playing in the background |
+| Key off | Probably sleeps and wakes again (it ran 3.3 days without a restart), but can also lose power. Handle both |
+| Headlights | Dim the screen from 255 to 76. Android stays in day mode |
 
 ## Rules
 
@@ -41,32 +44,11 @@ OBD adapter and engine data, CarPlay, a goodbye screen, synced lyrics, voice con
 - Build the APK with **GitHub Actions** on each push and attach it as a downloadable artifact, because a cloud coding session may not reach Google's Android servers.
 - Use one fixed signing key from the first build, so that updates install over the old version and keep my settings. Keep the key in GitHub Actions secrets, not in the code, and tell me how to back it up.
 - Android 11 hides other installed apps by default: declare the needed `<queries>` for launchable apps.
-- Song information comes from other apps' media sessions, which needs Notification access granted by me. Some cheap units hide that permission screen, so Phase 0 must check it.
+- Song information comes from other apps' media sessions, which needs Notification access granted by me. Some cheap units hide that permission screen.
 - The unit may cold boot or wake from sleep when the key turns. Handle both.
 - Save data as it changes. Never rely on a shutdown event, because the power is cut without warning.
 
-## Phase 0: test app ("Raah Test")
-
-A small, plain APK with one screen of results and a "Save report" button that writes a text file and shows the same text large enough to photograph.
-
-It must find out:
-
-1. **Device:** model, exact Android version, resolution, density, free RAM, free storage, 32-bit or 64-bit.
-2. **Home app:** can Raah be set as the default home app, and does the choice survive a restart?
-3. **Start-up:** does the unit cold boot or wake from sleep? Which boot or screen-on events arrive, and how long after power-on?
-4. **Music:** can Notification access be granted? For each active media session, list the app, title, artist, art, duration, position, and which controls it supports (seek included).
-5. **Bluetooth music in the background (critical):** does music keep playing when the Bluetooth app is no longer on screen? Test full screen, and split-screen or picture-in-picture if the unit supports them. This decides how the music card can work.
-6. **GPS:** time to first fix, update rate, accuracy, speed and heading.
-7. **Sound:** can a welcome sound play over music without stopping it, and how soon after boot is audio ready?
-8. **Speed:** frame rate of a simple 2D car animation.
-9. **App opening:** list launchable apps and confirm that Open Headunit and the Bluetooth music app can be opened by Raah.
-10. **Light signal:** does Android's day/night mode change when the headlights turn on?
-
-Include a one-page test checklist for me to follow while **parked**.
-
-**Stop here and wait for my report.**
-
-## Phase 1: core home screen
+## Features: core home screen
 
 - **Setup:** name (default "Moiz"), car, colour, theme, sound, permissions, one step at a time.
 - **Welcome:** a short original 2D animation, 3 to 4 seconds, tap to skip. Car reveals from the dark, "Welcome, Moiz", optional sound. Option to play only after the car has been off for a while.
@@ -78,9 +60,9 @@ Include a one-page test checklist for me to follow while **parked**.
 - **Day and night:** switches at local sunset, calculated offline. Manual override.
 - **Lite mode:** on by default; reduces animations further.
 - **Auto-start:** after the welcome, open an app of my choice (Bluetooth music or Open Headunit). Off by default.
-- **Music card:** play/pause, next, previous. Title, artist, art and seek only if Phase 0 shows they are available.
+- **Music card:** play/pause, next, previous. Title, artist, art and seek only if the unit provides them (see My setup).
 
-## Phase 2: map, Sport and fuel
+## Features: map, Sport and fuel
 
 - **Map card:** dark, simple, offline. My position, direction and speed on Lahore's main roads. No search, routing or traffic. Use OpenStreetMap data with the required credit on screen, packaged as a small offline file. Do not bulk-download map tiles from OpenStreetMap's servers. Compare a light offline map library with a custom drawing of main roads, and pick by memory use.
 - **Directions:** one large button that opens Open Headunit, where my phone runs Google Maps.
@@ -90,6 +72,13 @@ Include a one-page test checklist for me to follow while **parked**.
 ## Later ideas, only when I ask
 
 Speed alert, service and document reminders, trip history, last parked location, offline prayer times, travel dua audio, music visualiser.
+
+## Shortcuts
+
+- `/ship`: I type this when a change is ready. Changelog, push, build, fixes, APK link and car checks.
+- `/car-report`: I send photos or notes from the car. Record the facts, then fix the faults.
+- `head-unit-reviewer`: checks a finished change against the rules above. Once per change, not per edit.
+- A check stops any commit that contains a signing key. Never work around it.
 
 ## Done means
 
