@@ -4,7 +4,7 @@ Newest first. Your version is the number of the download, such as 0.2.55. Every 
 
 | Version | Date (Pakistan) | In short | In the car |
 |---|---|---|---|
-| Next | | Directions inside Raah, without internet: pick a place, tap Go, and the next turn is in the widget | Not tried yet |
+| 0.2.71 | 2 Jan 2027 | Directions inside Raah, without internet: pick a place, tap Go, and the next turn is in the widget. One more cause of closing by itself removed | Not tried yet |
 | 0.2.64 | 2 Jan 2027 | Welcome sound goes on behind the reverse camera, search for the volume control, road speed limits, music starts by itself | Not tried yet |
 | 0.2.55 | 2 Jan 2027 | No more closing by itself, lighter map | No crash on a long drive with several stops. Volume ring still does not work. Map not tried yet |
 | 0.2.49 | 2 Jan 2027 | Volume ring tries four ways | Not reported |
@@ -14,7 +14,7 @@ Newest first. Your version is the number of the download, such as 0.2.55. Every 
 | 0.2.14 | 1 Jan 2027 | First Raah | Worked fine |
 | 0.1 | 30 Dec 2026 | Raah Test, which checks what the unit can do | Report received |
 
-## Next - Directions inside Raah
+## 0.2.71 - Directions inside Raah
 
 - Pick a place on Raah's map, see the real distance and time by road, and tap Go. Raah takes you there by itself, without internet and without another app.
 - The next turn shows on the home screen: the arrow, the distance, the street, the time and distance left, and the turn after it. The map with your route is beside it. With the wide map, all of it is on the map. Your own widgets come back when you arrive or tap End. Swiping still works on the way.
@@ -25,6 +25,8 @@ Newest first. Your version is the number of the download, such as 0.2.55. Every 
 - The Directions button now opens Raah's own search. Your other map app is next to Go, for live traffic. Choose it in Raah settings > Your apps > Second map app.
 - No live traffic, and times are estimates. Turn bans are almost completely missing in the map data, so the road signs always count.
 - The download grows by about 88 MB, because all roads of Pakistan are inside.
+- The music screen asked Android every second whether it may listen to the song. When the unit's storage stood still, one answer took 21 seconds, and Android can close an app that waits so long. It no longer waits.
+- The car log now notes when any Raah screen stands still, not only the home screen, and what it was waiting for.
 
 ## 0.2.64 - Speed limits, music by itself, welcome voice in reverse
 
