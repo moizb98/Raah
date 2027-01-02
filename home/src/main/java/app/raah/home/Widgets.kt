@@ -391,7 +391,7 @@ class MusicGauge(deck: Deck) : Gauge(deck, ROUND, ROUND) {
     private fun value() = Now(Play.read(deck, 720), Volume.now(deck.a), Volume.most(deck.a), Volume.available || Volume.busy)
     override fun read(): Any = value()
     override fun changed() { val n = value(); if (n.play.colour != v.play.colour) time = Ring(ART + 5, -90f, 360f, n.play.colour, 2.8f); v = n; invalidate() }
-    override fun refresh() { super.refresh(); if (v.play.playing || power > 0) beat.go() }
+    override fun refresh() { super.refresh(); Volume.watch(deck.a); if (v.play.playing || power > 0) beat.go() }
 
     override fun face(c: Canvas) {
         c.drawArc(-167f, -167f, 167f, 167f, FROM, SWEEP, false, pen.line(Color.argb(40, 255, 255, 255), 2.5f))

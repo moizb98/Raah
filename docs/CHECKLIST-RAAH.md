@@ -8,7 +8,7 @@
 | ☐ | **Music** (most important): play, pause, next, previous, five times each | Every press works within about 3 seconds. Title and artist are right |
 | ☐ | Open and close five apps from the home screen, with a song playing | Each app opens without a wait, Raah comes back at once, and Android does not ask for the home app again. If it does, photograph Raah settings > Car log |
 | ☐ | Park under the open sky for three minutes | Inside the speed dial, "Waiting for GPS. Sees 7" or similar, and then 0 km/h |
-| ☐ | **Volume ring** (failed in the car before): play a Bluetooth song, put a finger on the metal ring, turn it slowly, then wait 5 seconds. Do it twice | The song gets louder or quieter. Either way, photograph the "Volume" lines in Raah settings > Car log: they say what the unit answered |
+| ☐ | **Volume ring** (failed in the car before): play a Bluetooth song, put a finger on the metal ring, turn it slowly, then wait 5 seconds. Do it twice. Then, with Raah on the screen, turn the unit's volume once the usual way (knob, button or steering wheel) | The song gets louder or quieter. Either way, photograph the "Volume" lines in Raah settings > Car log: they say what the unit answered |
 | ☐ | Tap the artwork, then swipe across it, then hold it | It plays or pauses, then another widget comes, then the list of widgets opens |
 | ☐ | Play a song and watch the home screen for a minute, parked | The artwork turns slowly and the waves move. Opening an app is still quick. Then read the "Moving pictures" line in Raah settings > Car log |
 | ☐ | All apps > Raah settings > Your apps: change a button, its colour and the number of buttons | The home screen shows them. They are still there after the key was off |

@@ -183,7 +183,9 @@ class ScreenTest {
         turn(0, 360); assertEquals(most, Volume.now(c)); assertTrue(said(a), "Volume $most of $most" in said(a))
         assertTrue(k.holds(120f, 0f)); assertFalse("on the artwork a finger taps or swipes", k.holds(60f, 60f))
         am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 2, 0); assertTrue("the unit's own buttons are followed", "Volume 2" in said(a))
-        am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 2, 0); Volume.set(c, 5); shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1100)); assertFalse(Volume.busy)
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1100)); assertFalse("its own change is not noted", Journal.read(c).any { "outside Raah" in it })
+        k.refresh(); am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 4, 0); k.refresh(); assertTrue(Journal.read(c).any { "Volume changed outside Raah: 3: " in it })
+        Volume.set(c, 5); shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1100)); assertFalse(Volume.busy)
         assertTrue(Journal.read(c).any { "Volume ring works with media volume" in it })
     }
 

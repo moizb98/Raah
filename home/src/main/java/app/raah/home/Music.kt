@@ -120,8 +120,23 @@ object Volume {
         val l = loud ?: Loudness(most(a), { read(a, it) }, { ms, run -> handler.postDelayed(run, ms) }, { way, want, from -> ask(a, way, want, from) }, { tell(a, it) }).also {
             loud = it
             tell(a, "Volume: ${now(a)} of ${most(a)}, fixed: ${if (am(a).isVolumeFixed) "yes" else "no"}, music app: ${Music.aboutLoudness(a)}")
+            tell(a, "Volume of everything: ${all(a).joinToString()}")
         }
         l.to(level)
+    }
+
+    /** Every kind of sound that Android knows, by its number, because units differ in which one is the whole unit's. 3 is the media. */
+    private fun all(c: Context) = (0..10).map { n -> try { "$n: ${am(c).getStreamVolume(n)} of ${am(c).getStreamMaxVolume(n)}" } catch (_: Exception) { "$n: none" } }
+    private var seen: List<String>? = null
+    private var watched = false
+
+    /** Notes once which volume moves when the unit's own knob or another app changes it. That one is the whole unit's. */
+    fun watch(c: Context) {
+        if (watched || busy) { seen = null; return }
+        val now = all(c); val before = seen; seen = now
+        if (before == null || before == now) return
+        watched = true
+        Journal.add(c, "Volume changed outside Raah: " + now.indices.filter { now[it] != before[it] }.joinToString { "${before[it]} to ${now[it]}" })
     }
 
     private fun ask(c: Context, way: Way, want: Int, from: Int) {
@@ -138,7 +153,7 @@ object Volume {
     /** Each kind of line once for each start of Raah, so that turning the ring cannot fill the car log. */
     private fun tell(c: Context, s: String) { if (told.add(s.filter { !it.isDigit() })) Journal.add(c, s) }
     /** For the tests, which share one unit. */
-    fun forget() { loud = null; told.clear() }
+    fun forget() { loud = null; told.clear(); seen = null; watched = false }
 }
 
 /** The step of a player with [most] steps for this share of its volume, at least one away from [now] if it must change. */
