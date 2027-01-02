@@ -239,10 +239,9 @@ adb shell input keyevent 3; sleep 2; raah; tap "Welcome"; tap "Stay on Raah"
 
 # The search for the unit's own volume control, which starts only while the car stands, with the volume changed from outside while it listens.
 tap "Car log"; adb shell pm grant $PKG android.permission.WRITE_EXTERNAL_STORAGE; adb shell rm -f /sdcard/Download/Raah/raah-volume.txt; for i in 1 2 3 4; do fix 0; done; FROM=$(date +%s); tap "Start looking"
-for i in $(seq 1 60); do S=$(ui); grep -q "Change the volume now" <<< "$S" && break; sleep 2; done
-note "Volume search: looked for $(($(date +%s) - FROM)) s"; expect "the volume search asks for a change" "Change the volume now" "$S"; grep -q "Change the volume now" <<< "$S" || note "On the screen: $(grep -oE 'text="[^"]+"' <<< "$S" | head -12 | cut -c1-90 | tr '\n' ' ')"; shot 11-volume-search
-adb shell media volume --stream 3 --set 3 >/dev/null 2>&1; sleep 3; adb shell media volume --stream 3 --set 6 >/dev/null 2>&1
-for i in $(seq 1 30); do sleep 2; adb shell ls /sdcard/Download/Raah/raah-volume.txt >/dev/null 2>&1 && break; done; sleep 2; shot 12-volume-found
+# The screen is not read here: uiautomator waits for a screen that stands still, and the seconds on it count down.
+for i in $(seq 1 60); do sleep 2; SET=$(adb shell media volume --stream 3 --set $((3 + i % 2 * 3)) 2>&1 | tail -1); [ "$i" = 15 ] && shot 11-volume-search; adb shell ls /sdcard/Download/Raah/raah-volume.txt >/dev/null 2>&1 && break; done; sleep 2; shot 12-volume-found
+note "Volume search: done after $(($(date +%s) - FROM)) s, last change: $SET"
 adb exec-out cat /sdcard/Download/Raah/raah-volume.txt > "$OUT/raah-volume.txt"
 expect "the volume search notices the change" "moved at .*Android volume" "$(cat "$OUT/raah-volume.txt")"
 note "Volume search: $(wc -l < "$OUT/raah-volume.txt") lines: $(grep '^\* ' "$OUT/raah-volume.txt" | head -12 | cut -c1-160 | tr '\n' '~')"

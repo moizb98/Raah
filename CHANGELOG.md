@@ -4,7 +4,7 @@ Newest first. Your version is the number of the download, such as 0.2.55. Every 
 
 | Version | Date (Pakistan) | In short | In the car |
 |---|---|---|---|
-| Next | not out yet | Welcome sound goes on behind the reverse camera, search for the volume control, road speed limits, music starts by itself | |
+| 0.2.64 | 2 Jan 2027 | Welcome sound goes on behind the reverse camera, search for the volume control, road speed limits, music starts by itself | Not tried yet |
 | 0.2.55 | 2 Jan 2027 | No more closing by itself, lighter map | No crash on a long drive with several stops. Volume ring still does not work. Map not tried yet |
 | 0.2.49 | 2 Jan 2027 | Volume ring tries four ways | Not reported |
 | 0.2.46 and 0.2.47 (the same app) | 2 Jan 2027 | New home screen: the glass cockpit | Closed by itself, jerky map, the unit restarted once |
@@ -13,7 +13,7 @@ Newest first. Your version is the number of the download, such as 0.2.55. Every 
 | 0.2.14 | 1 Jan 2027 | First Raah | Worked fine |
 | 0.1 | 30 Dec 2026 | Raah Test, which checks what the unit can do | Report received |
 
-## Next version
+## 0.2.64 - Speed limits, music by itself, welcome voice in reverse
 
 - Welcome: if the reverse camera opens, the sound and the words play to their end. If the unit breaks the sound off, Raah goes on from the same place instead of starting again.
 - The car log says what the unit did to the welcome sound: muted it, held it, changed the volume, or let it play behind another app.

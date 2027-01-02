@@ -358,7 +358,7 @@ class SetupActivity : Activity() {
                 override fun run() {
                     if (!step.isAttachedToWindow) return
                     if (!Finder.running) return keepScroll()
-                    step.text = Finder.step; step.postDelayed(this, 500)
+                    if (step.text.toString() != Finder.step) step.text = Finder.step; step.postDelayed(this, 500)
                 }
             })
         } else {
