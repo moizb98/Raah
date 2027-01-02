@@ -458,6 +458,8 @@ class ScreenTest {
 
     @Test fun `the music starts by itself after the welcome, and not against the owner's wish`() {
         music()
+        // The sound of an earlier test's welcome runs in real time.
+        Sound.stop(); repeat(100) { if (Sound.busy) Thread.sleep(100) }; assertFalse(Sound.busy)
         val m = c.getSystemService(android.media.session.MediaSessionManager::class.java).getActiveSessions(null).single()
         fun state(s: Int) = shadowOf(m).setPlaybackState(PlaybackState.Builder().setState(s, 1000, 1f).build())
         fun pass(s: Long) = shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(s))
