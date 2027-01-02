@@ -175,7 +175,7 @@ class ScreenTest {
     }
 
     @Test fun `the volume ring follows the finger and never jumps`() {
-        music(); val a = home(); val k = bay(a, Part.RIGHT).piece as MusicGauge
+        music(); val a = home(); val k = bay(a, Part.RIGHT).piece as MusicGauge; Volume.forget()
         val am = c.getSystemService(android.media.AudioManager::class.java); val most = Volume.most(c)
         Volume.set(c, 3); k.refresh(); k.tap(150f, 0f); assertEquals("a touch on the rim changes nothing", 3, Volume.now(c))
         fun turn(from: Int, to: Int) { for (d in from until to) k.turn(Gauge.x(120f, d + 1f), Gauge.y(120f, d + 1f), Gauge.x(120f, d.toFloat()), Gauge.y(120f, d.toFloat())) }
@@ -183,7 +183,8 @@ class ScreenTest {
         turn(0, 360); assertEquals(most, Volume.now(c)); assertTrue(said(a), "Volume $most of $most" in said(a))
         assertTrue(k.holds(120f, 0f)); assertFalse("on the artwork a finger taps or swipes", k.holds(60f, 60f))
         am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 2, 0); assertTrue("the unit's own buttons are followed", "Volume 2" in said(a))
-        assertTrue(Journal.read(c).any { "Volume knob works" in it })
+        am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 2, 0); Volume.set(c, 5); shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1100)); assertFalse(Volume.busy)
+        assertTrue(Journal.read(c).any { "Volume ring works with media volume" in it })
     }
 
     @Test fun `the owner's buttons`() {

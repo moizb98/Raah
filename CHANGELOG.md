@@ -1,5 +1,12 @@
 # Changelog
 
+## Volume ring on the real unit
+
+- In the car the ring said "Not available". Raah asked the unit for the new volume at once and gave up if it still told the old one. Now it waits for the answer.
+- If the unit does nothing, Raah tries three more ways by itself: the unit's own volume bar, single steps as from a volume button, and the music app's own volume. It keeps the way that works.
+- "Not available" appears only after all four have failed. The next turn tries them again.
+- The car log says which way worked, and the volume before and after.
+
 ## Glass cockpit - the new home screen
 
 - A new home screen: a capsule of metal and dark glass with three parts, and metal buttons below it. No road and no car on it any more. The welcome and the dua are unchanged.

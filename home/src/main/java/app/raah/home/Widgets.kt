@@ -368,7 +368,18 @@ class MusicGauge(deck: Deck) : Gauge(deck, ROUND, ROUND) {
     private var power = 0f
     /** Where the finger has turned the ring, between the unit's whole steps. */
     private var held: Float? = null
-    private val rest = Runnable { held = null; refresh(); invalidate() }
+    private var refused = false
+    /** The number stays until the unit has answered. If it did nothing, that is said for two seconds. */
+    private val rest: Runnable = object : Runnable {
+        override fun run() {
+            refresh(); invalidate()
+            if (Volume.busy) { postDelayed(this, 200); return }
+            if (!Volume.available && !refused) { refused = true; postDelayed(this, 2000); return }
+            held = null; refused = false; refresh(); invalidate()
+        }
+    }
+    /** What the finger asks for while the unit has yet to answer, otherwise what the unit says. */
+    private fun shown() = held?.takeIf { Volume.busy } ?: v.level.toFloat()
     private val beat = Beat(this, deck.lite, late = true) { dt ->
         power += ((if (v.play.playing) 1f else 0f) - power) * min(1f, dt * 2f)
         if (!v.play.playing && power < 0.02f) power = 0f
@@ -377,7 +388,7 @@ class MusicGauge(deck: Deck) : Gauge(deck, ROUND, ROUND) {
         v.play.playing || power > 0
     }
 
-    private fun value() = Now(Play.read(deck, 720), Volume.now(deck.a), Volume.most(deck.a), Volume.available(deck.a))
+    private fun value() = Now(Play.read(deck, 720), Volume.now(deck.a), Volume.most(deck.a), Volume.available || Volume.busy)
     override fun read(): Any = value()
     override fun changed() { val n = value(); if (n.play.colour != v.play.colour) time = Ring(ART + 5, -90f, 360f, n.play.colour, 2.8f); v = n; invalidate() }
     override fun refresh() { super.refresh(); if (v.play.playing || power > 0) beat.go() }
@@ -390,7 +401,7 @@ class MusicGauge(deck: Deck) : Gauge(deck, ROUND, ROUND) {
     }
 
     override fun live(c: Canvas) {
-        val share = (held ?: v.level.toFloat()) / v.most
+        val share = shown() / v.most
         if (v.available) {
             loud.draw(c, share, s)
             c.save(); c.rotate(FROM + SWEEP * share)
@@ -402,7 +413,7 @@ class MusicGauge(deck: Deck) : Gauge(deck, ROUND, ROUND) {
         c.drawCircle(0f, 0f, 41f, pen.fill(Color.argb(228, 6, 9, 15)))
         c.drawCircle(0f, 0f, 41f, pen.line(Color.argb(70, 255, 255, 255), 1.5f))
         if (held == null) playSign(c, pen, v.play.playing, 1f)
-        else if (v.available) pen.text(c, "${v.level}", 0f, 16f, 44f, Color.WHITE, Type.glassBold)
+        else if (v.available) pen.text(c, "${shown().roundToInt()}", 0f, 16f, 44f, Color.WHITE, Type.glassBold)
         else { pen.text(c, "Not", 0f, -3f, 16f); pen.text(c, "available", 0f, 15f, 16f) }
     }
 
@@ -414,7 +425,8 @@ class MusicGauge(deck: Deck) : Gauge(deck, ROUND, ROUND) {
         val by = (Math.toDegrees(kotlin.math.atan2(y, x).toDouble() - kotlin.math.atan2(lastY, lastX)).toFloat() + 540f).mod(360f) - 180f
         val to = ((held ?: v.level.toFloat()) + by / SWEEP * v.most).coerceIn(0f, v.most.toFloat())
         held = to
-        if (to.roundToInt() != v.level) Volume.set(deck.a, to.roundToInt())
+        refused = false
+        Volume.set(deck.a, to.roundToInt())
         v = value()
         removeCallbacks(rest); postDelayed(rest, 1200)
         invalidate()

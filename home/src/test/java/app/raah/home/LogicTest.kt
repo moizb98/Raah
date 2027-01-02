@@ -196,4 +196,42 @@ class LogicTest {
     }
 
     @Test fun `words for the welcome are tidied`() { assertEquals("Drive safe, Moiz", cleanWords("  Drive   safe,\nMoiz ")); assertEquals(80, cleanWords("a".repeat(200)).length) }
+
+    /** A unit whose volume follows only some ways, and only after a while. */
+    private class Unit(val good: Set<Way>, val slow: Long) {
+        var clock = 0L; var level = 10; val log = ArrayList<String>(); val asked = ArrayList<Way>()
+        private val jobs = ArrayList<Pair<Long, () -> kotlin.Unit>>()
+        val ring = Loudness(40, { level }, { ms, run -> jobs.add(clock + ms to run) }, { way, want, from ->
+            asked.add(way)
+            if (way in good) jobs.add(clock + slow to { level = if (way == Way.STEP) level + want - from else want })
+        }, { log.add(it) })
+        fun pass(ms: Long) { val end = clock + ms; while (true) { val j = jobs.filter { it.first <= end }.minByOrNull { it.first } ?: break; jobs.remove(j); clock = j.first; j.second() }; clock = end }
+    }
+
+    @Test fun `a unit that changes its volume late is not called unavailable`() {
+        val u = Unit(Way.values().toSet(), 400)
+        for (n in 11..16) { u.ring.to(n); u.pass(50) }
+        assertTrue(u.ring.busy); assertEquals(null, u.ring.works)
+        u.pass(1000); assertEquals(16, u.level); assertEquals(true, u.ring.works); assertFalse(u.ring.busy)
+        assertEquals("nothing else was tried", setOf(Way.SET), u.asked.toSet())
+    }
+
+    @Test fun `the ring looks for a way that works and keeps it`() {
+        val u = Unit(setOf(Way.STEP), 200)
+        u.ring.to(19); u.pass(2050); assertEquals(Way.STEP, u.asked.last())
+        u.ring.to(20); u.ring.to(30); u.pass(5000)
+        assertEquals(true, u.ring.works); assertEquals(Way.STEP, u.ring.way); assertEquals("only a little at first", 12, u.level)
+        u.ring.to(15); u.pass(1100); assertEquals(15, u.level); assertEquals(Way.STEP, u.asked.last())
+    }
+
+    @Test fun `only when every way fails is the volume not available, and the next turn tries again`() {
+        val u = Unit(emptySet(), 0)
+        u.ring.to(20); u.pass(5000)
+        assertEquals(false, u.ring.works); assertFalse(u.ring.busy); assertEquals(Way.values().toList(), u.asked); assertEquals(4, u.log.size)
+        u.ring.to(21); assertTrue(u.ring.busy)
+    }
+
+    @Test fun `a player with fewer steps still follows a small turn`() {
+        assertEquals(9, playerStep(8, 15, 22 / 40f)); assertEquals(7, playerStep(8, 15, 21 / 40f)); assertEquals(8, playerStep(8, 16, 0.5f)); assertEquals(0, playerStep(3, 15, 0f))
+    }
 }

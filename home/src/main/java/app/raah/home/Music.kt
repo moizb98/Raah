@@ -16,6 +16,8 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.view.KeyEvent
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Exists only so Android lets us read media sessions. It deliberately does nothing with notifications. */
 class MediaAccessService : NotificationListenerService()
@@ -41,27 +43,109 @@ fun pickSession(all: List<SessionInfo>): Int {
     return -1
 }
 
-/** The unit's media volume. Whether it also governs Bluetooth music differs from unit to unit, so a change is checked. */
-object Volume {
-    private var told = ""
-    /** False while the unit ignores or refuses changes. Each turn of the ring tries again. */
-    var works = true; private set
-    private fun am(c: Context) = c.getSystemService(AudioManager::class.java)
-    fun most(c: Context) = am(c).getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-    fun now(c: Context) = am(c).getStreamVolume(AudioManager.STREAM_MUSIC)
-    fun available(c: Context) = works && !am(c).isVolumeFixed
+/** One way to change the volume. [AGAIN] is the same as the first, but asks the unit to show its own volume bar. */
+enum class Way(val label: String) {
+    SET("media volume"), AGAIN("media volume with the unit's bar"), STEP("volume steps"), PLAYER("the music app's own volume");
+    fun next() = values()[(ordinal + 1) % values().size]
+}
 
-    fun set(c: Context, level: Int) {
-        val before = now(c)
-        val want = level.coerceIn(0, most(c))
-        if (want == before || am(c).isVolumeFixed) return
-        try { am(c).setStreamVolume(AudioManager.STREAM_MUSIC, want, 0) } catch (_: Exception) { }
-        val after = now(c)
-        works = after != before
-        tell(c, if (works) "Volume knob works: media volume of ${most(c)} steps" else "Volume knob: the unit did not change its volume")
+/**
+ * Changes the volume and checks whether the unit followed. In the car the unit still told the old volume right after a
+ * change, or did not change at all, so Raah waits before it judges, and then tries the next way with the same wish.
+ */
+class Loudness(private val most: Int, private val read: (Way) -> Int, private val later: (Long, () -> Unit) -> Unit, private val ask: (Way, want: Int, from: Int) -> Unit, private val tell: (String) -> Unit) {
+    /** The way that worked, or the one being tried. */
+    var way = Way.SET; private set
+    /** True once the unit has followed, false once every way has failed, null while nobody knows. */
+    var works: Boolean? = null; private set
+    /** True until the unit has had its time to answer. */
+    val busy get() = want >= 0
+    private var start = 0
+    private var want = -1
+    private var turn = 0
+    private var failed = 0
+
+    fun to(level: Int) {
+        // While the unit has not answered the last wish, the new one counts from that, not from what the unit says.
+        val from = if (busy) want else read(way).also { start = it; failed = 0 }
+        val n = careful(level.coerceIn(0, most))
+        if (n == from) return
+        send(n, from)
     }
 
-    private fun tell(c: Context, s: String) { if (told != s) { told = s; Journal.add(c, s) } }
+    /**
+     * Two steps at most while a way is only being tried, however far the finger turns. A unit that changed the sound
+     * without saying so, or a music app with a volume of its own, must not become loud by it.
+     */
+    private fun careful(n: Int) = if (failed > 0 && (way == Way.STEP || way == Way.PLAYER)) n.coerceIn((start - 2).coerceAtLeast(0), (start + 2).coerceAtMost(most)) else n
+
+    private fun send(n: Int, from: Int) {
+        want = n
+        ask(way, n, from)
+        val mine = ++turn
+        later(WAIT) { if (mine == turn) judge() }
+    }
+
+    private fun judge() {
+        val now = read(way)
+        if (now != start) { works = true; tell("Volume ring works with ${way.label}: $start to $now of $most"); want = -1; return }
+        if (want == start) { want = -1; return }
+        tell("Volume ring: no change with ${way.label}, still $now of $most, wanted $want")
+        way = way.next()
+        if (++failed == Way.values().size) { works = false; want = -1; return }
+        start = read(way)
+        send(careful(want), start)
+    }
+
+    companion object { const val WAIT = 1000L }
+}
+
+/** The unit's media volume. */
+object Volume {
+    private val handler = Handler(Looper.getMainLooper())
+    private val told = HashSet<String>()
+    private var loud: Loudness? = null
+    private fun am(c: Context) = c.getSystemService(AudioManager::class.java)
+    fun most(c: Context) = am(c).getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+    fun now(c: Context) = loud?.takeIf { it.works == true }.let { read(c, it?.way ?: Way.SET) }
+    /** False only after every way has been tried. The next turn of the ring tries them again. */
+    val available get() = loud?.works != false
+    val busy get() = loud?.busy == true
+
+    /** The music app can have a volume apart from the media volume. It is counted in the same steps here. */
+    private fun read(c: Context, way: Way) = (if (way == Way.PLAYER) Music.loudness(c)?.let { (it * most(c)).roundToInt() } else null) ?: am(c).getStreamVolume(AudioManager.STREAM_MUSIC)
+
+    fun set(c: Context, level: Int) {
+        val a = c.applicationContext
+        val l = loud ?: Loudness(most(a), { read(a, it) }, { ms, run -> handler.postDelayed(run, ms) }, { way, want, from -> ask(a, way, want, from) }, { tell(a, it) }).also {
+            loud = it
+            tell(a, "Volume: ${now(a)} of ${most(a)}, fixed: ${if (am(a).isVolumeFixed) "yes" else "no"}, music app: ${Music.aboutLoudness(a)}")
+        }
+        l.to(level)
+    }
+
+    private fun ask(c: Context, way: Way, want: Int, from: Int) {
+        try {
+            when (way) {
+                Way.SET -> am(c).setStreamVolume(AudioManager.STREAM_MUSIC, want, 0)
+                Way.AGAIN -> am(c).setStreamVolume(AudioManager.STREAM_MUSIC, want, AudioManager.FLAG_SHOW_UI)
+                Way.STEP -> repeat(abs(want - from)) { am(c).adjustSuggestedStreamVolume(if (want > from) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER, AudioManager.STREAM_MUSIC, 0) }
+                Way.PLAYER -> Music.loudness(c, want.toFloat() / most(c))
+            }
+        } catch (e: Exception) { tell(c, "Volume ring: ${way.label} refused, ${e.javaClass.simpleName}") }
+    }
+
+    /** Each kind of line once for each start of Raah, so that turning the ring cannot fill the car log. */
+    private fun tell(c: Context, s: String) { if (told.add(s.filter { !it.isDigit() })) Journal.add(c, s) }
+    /** For the tests, which share one unit. */
+    fun forget() { loud = null; told.clear() }
+}
+
+/** The step of a player with [most] steps for this share of its volume, at least one away from [now] if it must change. */
+fun playerStep(now: Int, most: Int, share: Float): Int {
+    val wish = share * most
+    val step = wish.roundToInt()
+    return if (step != now || abs(wish - now) < 0.01f) step else (if (wish > now) now + 1 else now - 1).coerceIn(0, most)
 }
 
 object Music {
@@ -130,6 +214,12 @@ object Music {
         if (m == null) key(c, if (want) KeyEvent.KEYCODE_MEDIA_PLAY else KeyEvent.KEYCODE_MEDIA_PAUSE)
         else if (want) m.transportControls.play() else m.transportControls.pause()
     }
+
+    /** What the music app says about its own volume, for the car log. */
+    fun aboutLoudness(c: Context) = session(c)?.playbackInfo?.let { "${it.currentVolume} of ${it.maxVolume}, ${if (it.playbackType == MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE) "its own" else "the unit's"}" } ?: "not known"
+    fun loudness(c: Context) = session(c)?.playbackInfo?.takeIf { it.maxVolume > 0 }?.let { it.currentVolume.toFloat() / it.maxVolume }
+    /** A wish smaller than one step of the music app still moves it by one. */
+    fun loudness(c: Context, share: Float) { session(c)?.let { m -> m.playbackInfo?.let { m.setVolumeTo(playerStep(it.currentVolume, it.maxVolume, share), 0) } } }
 
     fun next(c: Context) { session(c)?.transportControls?.skipToNext() ?: key(c, KeyEvent.KEYCODE_MEDIA_NEXT) }
     fun previous(c: Context) { session(c)?.transportControls?.skipToPrevious() ?: key(c, KeyEvent.KEYCODE_MEDIA_PREVIOUS) }
