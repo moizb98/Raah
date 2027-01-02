@@ -1,5 +1,6 @@
 package app.raah.home
 
+import android.app.Activity
 import android.app.Application
 import android.app.role.RoleManager
 import android.content.ComponentName
@@ -152,7 +153,6 @@ object Guard {
     fun shown(c: Context, on: Boolean) {
         val app = c.applicationContext
         Back.disk.run { try { if (on) flag(app).writeText(now(app)) else flag(app).delete() } catch (_: Exception) { } }
-        Watch.on(c, on)
     }
 
     /**
@@ -187,13 +187,26 @@ object Guard {
     }
 }
 
-/** Notes in the car log when the home screen does not answer for three seconds, and where it was busy. */
+/** Notes in the car log when any of Raah's screens does not answer for three seconds, and where it was busy. */
 object Watch {
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     @Volatile private var turn = 0
 
-    fun on(c: Context, on: Boolean) {
+    /** Watches while one of Raah's screens is shown, whichever it is. */
+    fun install(app: Application) = app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+        private var shown = 0
+        override fun onActivityStarted(a: Activity) { if (shown++ == 0) on(app, true) }
+        override fun onActivityStopped(a: Activity) { if (--shown == 0) on(app, false) }
+        override fun onActivityCreated(a: Activity, b: android.os.Bundle?) {}
+        override fun onActivityResumed(a: Activity) {}
+        override fun onActivityPaused(a: Activity) {}
+        override fun onActivitySaveInstanceState(a: Activity, b: android.os.Bundle) {}
+        override fun onActivityDestroyed(a: Activity) {}
+    })
+
+    private fun on(c: Context, on: Boolean) {
         val mine = ++turn
+        if (Back.inline) return
         if (!on) return
         val app = c.applicationContext
         Thread({
@@ -211,7 +224,7 @@ object Watch {
                     val note = "Raah does not answer, busy ${if (at != null) "at ${at.fileName}:${at.lineNumber} ${at.methodName}" else "in Android itself"}, $asked"
                     Journal.add(app, note)
                     // The car log cannot be saved while the storage itself is what stands still.
-                    Log.w("Raah", note)
+                    Log.w("Raah", note + busy.take(12).joinToString("") { " < ${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" })
                     answer.await()
                     noted++
                     Journal.add(app, "Raah answers again after ${(SystemClock.uptimeMillis() - from) / 1000} s")
@@ -226,6 +239,7 @@ class RaahApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Guard.install(this)
+        Watch.install(this)
         Guard.lookBack(this)
         Type.load(this)
         Music.soon(this)
