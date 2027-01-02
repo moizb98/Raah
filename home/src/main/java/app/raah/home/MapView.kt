@@ -45,9 +45,15 @@ object Maps {
     }
 
     /** One thread does all map work, so the screen never waits for it. */
-    val worker = Executors.newSingleThreadExecutor { r -> Thread({ android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND); r.run() }, "map") }
+    val worker = Executors.newSingleThreadExecutor { r -> Thread({
+        // Below the screen. From 10 on, Android leaves a thread a twentieth of the processor, and the roads would come too late.
+        android.os.Process.setThreadPriority(4); r.run()
+    }, "map") }
 
-    /** Null if the map cannot be read; the screens then say so. */
+    /** True once the map turned out to be unreadable. */
+    @Volatile var missing = false; private set
+
+    /** Null if the map cannot be read; the screens then say so. Only on the map thread, because it waits for the storage. */
     @Synchronized fun file(c: Context): MapFile? {
         if (!tried) {
             tried = true
@@ -59,6 +65,7 @@ object Maps {
                 Log.w("RaahMap", "no map", e)
                 null
             }
+            missing = file == null
         }
         return file
     }
@@ -66,6 +73,15 @@ object Maps {
     internal fun tile(f: MapFile, level: Int, x: Int, y: Int): Tile {
         val key = (level.toLong() shl 48) or (x.toLong() shl 24) or y.toLong()
         return tiles[key] ?: Tile(f.shapes(level, x, y)).also { tiles.put(key, it) }
+    }
+
+    private var pictures = 0
+    private var slowest = 0L
+    /** For the car log: how long this unit needs for one picture of the roads. Noted once for each start, after ten of them. */
+    internal fun took(c: Context, ms: Long, zoom: Double) {
+        if (zoom < 12.4) return
+        slowest = max(slowest, ms)
+        if (++pictures == 10) Journal.add(c, "Map: 10 pictures painted, the slowest in $slowest ms")
     }
 
     private var near: Pair<Long, List<Shape>>? = null
@@ -393,8 +409,8 @@ internal class Painter(private val file: MapFile, private val look: Look, privat
 @SuppressLint("ClickableViewAccessibility", "ViewConstructor")
 open class RoadMapView(c: Context, protected val look: Look, private val touchable: Boolean, private val glass: Boolean = false) : View(c) {
     protected val density = resources.displayMetrics.density
-    private val file = Maps.file(c)
-    private val painter = file?.let { Painter(it, look, density, glass) }
+    /** Only on the map thread. */
+    private val painter by lazy { Maps.file(c)?.let { Painter(it, look, density, glass) } }
     private val main = Handler(Looper.getMainLooper())
     private class Picture(val bitmap: Bitmap, var camera: Camera)
     private var front: Picture? = null
@@ -411,6 +427,10 @@ open class RoadMapView(c: Context, protected val look: Look, private val touchab
     var carHeight = 0.5f
     /** Slides between two positions instead of jumping once a second. */
     var smooth = false
+    /** The shortest time between two steps of the slide. */
+    protected var pause = 40L
+    /** How far the map may turn before it is painted again with its names upright. */
+    protected var tilt = 4f
     var pin: Spot? = null
         set(v) { field = v; invalidate() }
     var onMoved: () -> Unit = {}
@@ -430,7 +450,7 @@ open class RoadMapView(c: Context, protected val look: Look, private val touchab
     private val blit = Paint(Paint.FILTER_BITMAP_FLAG)
     private val m = Matrix()
 
-    val available get() = painter != null
+    val available get() = !Maps.missing
     val hasPosition get() = car != null
 
     private val tick = object : Runnable {
@@ -456,7 +476,9 @@ open class RoadMapView(c: Context, protected val look: Look, private val touchab
         carTo = to
         carAt = SystemClock.uptimeMillis()
         turnFrom = camera.turn
-        turnTo = if (aheadUp) -direction else 0f
+        // GPS directions sway by a few degrees. The map does not sway with them; the arrow shows them.
+        val off = abs((-direction - turnTo + 540f).mod(360f) - 180f)
+        if (!aheadUp) turnTo = 0f else if (off > 5) turnTo = -direction
         if (!everPlaced) { everPlaced = true; camera = Camera(to, START_ZOOM, turnTo); turnFrom = turnTo }
         // A jump, such as the first fix after a tunnel, is not slid over.
         if (!smooth || carFrom!!.metresTo(to) > 200) { carFrom = to; turnFrom = turnTo }
@@ -553,12 +575,11 @@ open class RoadMapView(c: Context, protected val look: Look, private val touchab
         val off = hypot((camera.at.x - p.camera.at.x) * k, (camera.at.y - p.camera.at.y) * k)
         val spareEdge = (min(p.bitmap.width - width, p.bitmap.height - height) / 2f).coerceAtLeast(1f)
         val turned = abs((camera.turn - p.camera.turn + 540f).mod(360f) - 180f)
-        return abs(camera.zoom - p.camera.zoom) > 0.02 || turned > 4 || off > spareEdge * 0.5
+        return abs(camera.zoom - p.camera.zoom) > 0.02 || turned > tilt || off > spareEdge * 0.5
     }
 
     private fun paintIfNeeded() {
-        val ready = painter ?: return
-        if (painting || gone || width == 0 || height == 0) return
+        if (!available || painting || gone || width == 0 || height == 0) return
         if (front?.let { !stale(it) } == true) return
         painting = true
         val cam = camera
@@ -567,9 +588,12 @@ open class RoadMapView(c: Context, protected val look: Look, private val touchab
         val h = height + room
         val target = spare?.takeIf { it.width == w && it.height == h }
         spare = null
+        val app = context.applicationContext
         Maps.worker.execute {
+            val from = SystemClock.uptimeMillis()
             val done = try {
-                (target ?: Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565)).also { ready.draw(it, cam) }
+                val ready = painter
+                if (ready == null) null else (target ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)).also { ready.draw(it, cam) }
             } catch (e: Exception) {
                 Log.w("RaahMap", "not painted", e)
                 null
@@ -577,18 +601,31 @@ open class RoadMapView(c: Context, protected val look: Look, private val touchab
                 Maps.forget()
                 null
             }
+            Maps.took(app, SystemClock.uptimeMillis() - from, cam.zoom)
             main.post {
                 painting = false
                 if (!gone && done != null) {
                     spare = front?.bitmap
                     front = Picture(done, cam)
                     invalidate()
-                }
+                } else if (Maps.missing) invalidate()
             }
         }
     }
 
+    /** Milliseconds until the map has moved by about one pixel. Drawing it more often would show nothing new. */
+    private fun pace(): Long {
+        val a = carFrom ?: return pause; val b = carTo ?: return pause
+        val k = camera.scale(density)
+        val shift = hypot(b.x - a.x, b.y - a.y) * k
+        // The way ahead is turned within two thirds of a second. At the edge of the view one degree is the longest way.
+        val turn = Math.toRadians(abs((turnTo - turnFrom + 540f).mod(360f) - 180f).toDouble()) * 1.5 * max(width, height) / 2
+        return (1000 / max(1.0, shift + turn)).toLong().coerceIn(pause, 500)
+    }
+
     private val land = MapColours(look.night, glass).land
+    /** Whether [paste] covers all of the ground. */
+    protected open val filled = false
     /** The home screen's map has a shape of its own and replaces these three. */
     protected open fun ground(c: Canvas, colour: Int) = c.drawColor(colour)
     protected open fun paste(c: Canvas, b: Bitmap, at: Matrix) = c.drawBitmap(b, at, blit)
@@ -609,13 +646,12 @@ open class RoadMapView(c: Context, protected val look: Look, private val touchab
             m.postScale(s, s)
             m.postRotate(camera.turn - p.camera.turn)
             m.postTranslate((width / 2 + dx * cos(a) - dy * sin(a)).toFloat(), (height / 2 + dx * sin(a) + dy * cos(a)).toFloat())
-            ground(c, land)
+            if (!filled) ground(c, land)
             paste(c, p.bitmap, m)
         }
         pin?.let { screen(it).let { (x, y) -> drawPin(c, x, y) } }
         car?.let { screen(it).let { (x, y) -> drawCar(c, x, y) } }
-        // About 25 steps a second are smooth enough for a map and leave the unit's time to other things.
-        if (sliding) postInvalidateDelayed(40)
+        if (sliding) postInvalidateDelayed(pace())
     }
 
     protected open fun drawCar(c: Canvas, x: Float, y: Float) {

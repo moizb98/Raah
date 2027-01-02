@@ -5,19 +5,45 @@ import android.content.SharedPreferences
 import java.io.File
 
 /**
- * All settings. Written to disk at once, because the unit may lose power without warning.
- * Nothing here ever holds a position.
+ * All settings. They are kept in memory and written as soon as the storage allows, because the unit may lose power
+ * without warning. The screen never waits for the writing. Nothing here ever holds a position.
  */
 object Store {
+    private var of: Context? = null
+    private var all = HashMap<String, String>()
+    private val waiting = LinkedHashMap<String, String?>()
+
     private fun prefs(c: Context): SharedPreferences = c.applicationContext.getSharedPreferences("raah", Context.MODE_PRIVATE)
 
-    fun get(c: Context, key: String): String? = prefs(c).getString(key, null)
-    fun get(c: Context, key: String, fallback: String): String = prefs(c).getString(key, null) ?: fallback
+    /** Read once for each start of Raah. */
+    private fun all(c: Context): HashMap<String, String> {
+        val app = c.applicationContext
+        if (of !== app) { of = app; waiting.clear(); all = HashMap(); prefs(app).all.forEach { (k, v) -> if (v is String) all[k] = v } }
+        return all
+    }
 
-    /** commit() rather than apply(): it returns only when the value is on disk. */
-    fun put(c: Context, vararg pairs: Pair<String, String?>) {
+    @Synchronized fun get(c: Context, key: String): String? = all(c)[key]
+    fun get(c: Context, key: String, fallback: String): String = get(c, key) ?: fallback
+
+    /**
+     * Counts at once. Changes that come while the storage is busy are written together. Not apply(): Android makes a
+     * screen that closes wait until that has finished.
+     */
+    @Synchronized fun put(c: Context, vararg pairs: Pair<String, String?>) {
+        val a = all(c)
+        val new = pairs.filter { (k, v) -> a[k] != v }
+        if (new.isEmpty()) return
+        new.forEach { (k, v) -> if (v == null) a.remove(k) else a[k] = v }
+        val first = waiting.isEmpty()
+        waiting.putAll(new)
+        if (first) { val app = c.applicationContext; Back.disk.run { write(app) } }
+    }
+
+    private fun write(c: Context) {
+        val now = synchronized(this) { LinkedHashMap(waiting).also { waiting.clear() } }
+        if (now.isEmpty()) return
         val e = prefs(c).edit()
-        pairs.forEach { (k, v) -> e.putString(k, v) }
+        now.forEach { (k, v) -> e.putString(k, v) }
         e.commit()
     }
 
@@ -37,11 +63,10 @@ object Store {
     fun accent(c: Context) = Accent.byKey(get(c, "accent"))
     fun nightMode(c: Context) = NightMode.values().find { it.name == get(c, "night") } ?: NightMode.AUTO
     fun headlightSwitch(c: Context) = on(c, "night.headlights", true)
-    /** Off unless chosen. With it, moving things are drawn half as often and nothing slides in. */
     /** On unless the owner wants moving scenery, or Raah was closed unexpectedly (see Guard). */
     fun lite(c: Context) = on(c, "lite", true)
     /** Everything the owner can choose that shows on the home screen. Values that Raah itself keeps are left out. */
-    fun choices(c: Context): Int = prefs(c).all.filterKeys { k -> OWN.none { k.startsWith(it) } }.hashCode() * 31 + photoFile(c).lastModified().hashCode()
+    @Synchronized fun choices(c: Context): Int = all(c).filterKeys { k -> OWN.none { k.startsWith(it) } }.hashCode() * 31 + photoFile(c).lastModified().hashCode()
     private val OWN = listOf("mark", "trip.", "guard.", "boot.", "voice.", "sound", "welcome", "sport", "best", "brightness", "chime", "fuel.", "service", "setup.", "autostart", "speed.match", "cockpit.")
     /** What a part of the home screen's capsule shows. */
     fun widget(c: Context, part: Part) = Widget.values().find { it.key == get(c, "cockpit.${part.key}") && it.round == part.round } ?: part.first

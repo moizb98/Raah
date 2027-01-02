@@ -82,6 +82,7 @@ class HomeActivity : Activity() {
         // Whether the graphics chip is used can only be chosen when a screen is made.
         if (Store.lite(this) != builtLite) return recreate()
         Guard.shown(this, true)
+        Drive.askAgain()
         DriveService.start(this)
         Drive.listen(this)
         // The screen from before is shown at once. It is built again only if something on it changed.

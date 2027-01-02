@@ -102,24 +102,37 @@ class Loudness(private val most: Int, private val read: (Way) -> Int, private va
 
 /** The unit's media volume. */
 object Volume {
-    private val handler = Handler(Looper.getMainLooper())
     private val told = HashSet<String>()
-    private var loud: Loudness? = null
+    /** Used only in the background, because each look at the volume is a question to the unit's system. */
+    @Volatile private var loud: Loudness? = null
+    private var app: Context? = null
+    /** The newest wish that has not been passed on, or -1. A finger on the ring wishes much faster than a unit answers. */
+    private val wish = java.util.concurrent.atomic.AtomicInteger(-1)
+    @Volatile private var level = -1
+    private val most = Kept(15, 3_600_000) { am(app!!).getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
+    private val look = Kept(0, 1000) { read(app!!, loud?.takeIf { it.works == true }?.way ?: Way.SET) }
+    private val spy = Kept(Unit, 5000) { watch(app!!) }
     private fun am(c: Context) = c.getSystemService(AudioManager::class.java)
-    fun most(c: Context) = am(c).getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-    fun now(c: Context) = loud?.takeIf { it.works == true }.let { read(c, it?.way ?: Way.SET) }
+    fun most(c: Context): Int { app = c.applicationContext; return most.get() }
+    fun now(c: Context): Int { app = c.applicationContext; return look.get().let { if (level >= 0) level else it } }
     /** False only after every way has been tried. The next turn of the ring tries them again. */
     val available get() = loud?.works != false
-    val busy get() = loud?.busy == true
+    val busy get() = wish.get() >= 0 || loud?.busy == true
+    /** See [watch]. */
+    fun spy(c: Context) { app = c.applicationContext; if (!watched) spy.get() }
 
     /** The music app can have a volume apart from the media volume. It is counted in the same steps here. */
-    private fun read(c: Context, way: Way) = (if (way == Way.PLAYER) Music.loudness(c)?.let { (it * most(c)).roundToInt() } else null) ?: am(c).getStreamVolume(AudioManager.STREAM_MUSIC)
+    private fun read(c: Context, way: Way) = ((if (way == Way.PLAYER) Music.loudness(c)?.let { (it * most(c)).roundToInt() } else null) ?: am(c).getStreamVolume(AudioManager.STREAM_MUSIC)).also { level = it }
 
     fun set(c: Context, level: Int) {
-        val a = c.applicationContext
-        val l = loud ?: Loudness(most(a), { read(a, it) }, { ms, run -> handler.postDelayed(run, ms) }, { way, want, from -> ask(a, way, want, from) }, { tell(a, it) }).also {
+        val a = c.applicationContext; app = a
+        if (wish.getAndSet(level) < 0) Back.ask.run { try { do { val w = wish.get(); pass(a, w) } while (!wish.compareAndSet(w, -1)) } catch (e: Exception) { wish.set(-1); tell(a, "Volume ring: ${e.javaClass.simpleName}") } }
+    }
+
+    private fun pass(a: Context, level: Int) {
+        val l = loud ?: Loudness(most(a), { read(a, it) }, { ms, run -> Back.ask.later(ms, run) }, { way, want, from -> ask(a, way, want, from) }, { tell(a, it) }).also {
             loud = it
-            tell(a, "Volume: ${now(a)} of ${most(a)}, fixed: ${if (am(a).isVolumeFixed) "yes" else "no"}, music app: ${Music.aboutLoudness(a)}")
+            tell(a, "Volume: ${read(a, Way.SET)} of ${most(a)}, fixed: ${if (am(a).isVolumeFixed) "yes" else "no"}, music app: ${Music.aboutLoudness(a)}")
             tell(a, "Volume of everything: ${all(a).joinToString()}")
         }
         l.to(level)
@@ -131,7 +144,7 @@ object Volume {
     private var watched = false
 
     /** Notes once which volume moves when the unit's own knob or another app changes it. That one is the whole unit's. */
-    fun watch(c: Context) {
+    private fun watch(c: Context) {
         if (watched || busy) { seen = null; return }
         val now = all(c); val before = seen; seen = now
         if (before == null || before == now) return
@@ -153,7 +166,7 @@ object Volume {
     /** Each kind of line once for each start of Raah, so that turning the ring cannot fill the car log. */
     private fun tell(c: Context, s: String) { if (told.add(s.filter { !it.isDigit() })) Journal.add(c, s) }
     /** For the tests, which share one unit. */
-    fun forget() { loud = null; told.clear(); seen = null; watched = false }
+    fun forget() { loud = null; told.clear(); seen = null; watched = false; level = -1; wish.set(-1) }
 }
 
 /** The step of a player with [most] steps for this share of its volume, at least one away from [now] if it must change. */
@@ -165,6 +178,10 @@ fun playerStep(now: Int, most: Int, share: Float): Int {
 
 object Music {
     private val handler = Handler(Looper.getMainLooper())
+    private var app: Context? = null
+    /** What the unit last said. Asked once a second while a screen shows it, never by the screen itself. */
+    private val heard = Kept<Heard?>(null, 950) { hear(app!!) }
+    private class Heard(val song: Song, val position: PlaybackState?)
 
     private fun component(c: Context) = ComponentName(c, MediaAccessService::class.java)
 
@@ -182,6 +199,7 @@ object Music {
         return list
     }
 
+    /** Three questions or more to the unit's system, and once it took 25 seconds to answer. Only in the background. */
     private fun session(c: Context): MediaController? {
         if (!hasAccess(c)) return null
         val all = try {
@@ -197,16 +215,29 @@ object Music {
     private fun title(m: MediaMetadata?) = (m?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: m?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE))?.takeIf { it.isNotBlank() }
 
     fun song(c: Context): Song? {
+        app = c.applicationContext
+        val h = heard.get() ?: return null
+        // The song goes on while nobody asks.
+        return h.song.copy(positionMs = position(h.position)?.let { if (h.song.lengthMs != null) it.coerceAtMost(h.song.lengthMs) else it })
+    }
+
+    /** Before the first screen needs it. */
+    fun soon(c: Context) { app = c.applicationContext; heard.soon() }
+
+    private var cover: Bitmap? = null
+
+    private fun hear(c: Context): Heard? {
         val m = session(c) ?: return null
         val md = m.metadata
         val s = m.playbackState
         val length = md?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.takeIf { it > 0 }
-        return Song(
+        // Android hands over a new copy of the picture each time. The old one is kept if it is the same.
+        val art = (md?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: md?.getBitmap(MediaMetadata.METADATA_KEY_ART))?.let { new -> cover?.takeIf { it.sameAs(new) } ?: new }
+        cover = art
+        return Heard(Song(
             title(md), md?.getString(MediaMetadata.METADATA_KEY_ARTIST)?.takeIf { it.isNotBlank() },
-            md?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: md?.getBitmap(MediaMetadata.METADATA_KEY_ART),
-            playing(m), length, position(s)?.let { if (length != null) it.coerceAtMost(length) else it },
-            (s?.actions ?: 0L) and PlaybackState.ACTION_SEEK_TO != 0L,
-        )
+            art, s?.state == PlaybackState.STATE_PLAYING, length, null, (s?.actions ?: 0L) and PlaybackState.ACTION_SEEK_TO != 0L,
+        ), s)
     }
 
     private fun position(s: PlaybackState?): Long? {
@@ -219,10 +250,12 @@ object Music {
     fun setPlaying(c: Context, want: Boolean) {
         handler.removeCallbacksAndMessages(null)
         val app = c.applicationContext
-        sendPlay(app, want)
+        tellPlayer { sendPlay(app, want) }
         // In the car the unit took up to three seconds to report a change.
-        if (hasAccess(app)) handler.postDelayed({ session(app)?.let { if (playing(it) != want) sendPlay(app, want) } }, 3500)
+        if (hasAccess(app)) handler.postDelayed({ tellPlayer { session(app)?.let { if (playing(it) != want) sendPlay(app, want) } } }, 3500)
     }
+
+    private fun tellPlayer(job: () -> Unit) { Back.ask.run(job); if (app != null) heard.soon() }
 
     private fun sendPlay(c: Context, want: Boolean) {
         val m = session(c)
@@ -236,9 +269,9 @@ object Music {
     /** A wish smaller than one step of the music app still moves it by one. */
     fun loudness(c: Context, share: Float) { session(c)?.let { m -> m.playbackInfo?.let { m.setVolumeTo(playerStep(it.currentVolume, it.maxVolume, share), 0) } } }
 
-    fun next(c: Context) { session(c)?.transportControls?.skipToNext() ?: key(c, KeyEvent.KEYCODE_MEDIA_NEXT) }
-    fun previous(c: Context) { session(c)?.transportControls?.skipToPrevious() ?: key(c, KeyEvent.KEYCODE_MEDIA_PREVIOUS) }
-    fun seek(c: Context, ms: Long) { session(c)?.transportControls?.seekTo(ms) }
+    fun next(c: Context) = c.applicationContext.let { a -> tellPlayer { session(a)?.transportControls?.skipToNext() ?: key(a, KeyEvent.KEYCODE_MEDIA_NEXT) } }
+    fun previous(c: Context) = c.applicationContext.let { a -> tellPlayer { session(a)?.transportControls?.skipToPrevious() ?: key(a, KeyEvent.KEYCODE_MEDIA_PREVIOUS) } }
+    fun seek(c: Context, ms: Long) = c.applicationContext.let { a -> tellPlayer { session(a)?.transportControls?.seekTo(ms) } }
 
     /** Works without any permission: the same as pressing a button on a headset. */
     private fun key(c: Context, code: Int) {

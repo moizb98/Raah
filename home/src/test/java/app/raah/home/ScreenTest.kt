@@ -42,6 +42,8 @@ class ScreenTest {
     private val c: Context get() = RuntimeEnvironment.getApplication()
     private val out = File("build/screens").apply { mkdirs() }
 
+    companion object { @JvmStatic @org.junit.BeforeClass fun atOnce() { Back.inline = true } }
+
     @Before fun unit() {
         Moving.allowed = false
         // Tests share one process, so forget the position that an earlier test drove to.

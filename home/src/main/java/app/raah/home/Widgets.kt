@@ -391,7 +391,7 @@ class MusicGauge(deck: Deck) : Gauge(deck, ROUND, ROUND) {
     private fun value() = Now(Play.read(deck, 720), Volume.now(deck.a), Volume.most(deck.a), Volume.available || Volume.busy)
     override fun read(): Any = value()
     override fun changed() { val n = value(); if (n.play.colour != v.play.colour) time = Ring(ART + 5, -90f, 360f, n.play.colour, 2.8f); v = n; invalidate() }
-    override fun refresh() { super.refresh(); Volume.watch(deck.a); if (v.play.playing || power > 0) beat.go() }
+    override fun refresh() { super.refresh(); Volume.spy(deck.a); if (v.play.playing || power > 0) beat.go() }
 
     override fun face(c: Canvas) {
         c.drawArc(-167f, -167f, 167f, 167f, FROM, SWEEP, false, pen.line(Color.argb(40, 255, 255, 255), 2.5f))
@@ -581,10 +581,13 @@ class GlassMap(private val deck: Deck, private val wide: Boolean) : RoadMapView(
     private val arrow = Path()
     private var road: String? = null
     private var asked: Spot? = null
+    private var looking = false
+    private val hand = android.os.Handler(android.os.Looper.getMainLooper())
     private val k get() = width / if (wide) WIDE else Gauge.ROUND
     private var shownNote: String? = ""
 
-    init { carHeight = if (wide) 0.68f else 0.64f; smooth = !deck.lite }
+    init { carHeight = if (wide) 0.68f else 0.64f; smooth = true; pause = if (deck.lite) 100 else 50; tilt = 8f }
+    override val filled get() = true
 
     override fun onSizeChanged(w: Int, h: Int, oldW: Int, oldH: Int) {
         super.onSizeChanged(w, h, oldW, oldH)
@@ -674,12 +677,14 @@ class GlassMap(private val deck: Deck, private val wide: Boolean) : RoadMapView(
         if (n != shownNote) { shownNote = n; invalidate() }
         val l = Drive.location ?: return
         val at = Spot.of(l.latitude, l.longitude)
-        if (asked?.let { it.metresTo(at) < 15 } == true) return
+        // One question at a time: on a slow storage they would pile up in front of the painting.
+        if (looking || asked?.let { it.metresTo(at) < 15 } == true) return
         asked = at
-        val f = Maps.file(context) ?: return
+        looking = true
+        val app = context.applicationContext
         Maps.worker.execute {
-            val name = try { Maps.roadAt(f, at) } catch (_: Exception) { null }
-            post { if (name != road) { road = name; invalidate() } }
+            val name = try { Maps.file(app)?.let { Maps.roadAt(it, at) } } catch (_: Exception) { null }
+            hand.post { looking = false; if (name != road) { road = name; invalidate() } }
         }
     }
 

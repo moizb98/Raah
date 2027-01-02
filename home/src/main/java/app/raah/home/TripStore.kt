@@ -17,11 +17,14 @@ object History {
     fun add(c: Context, t: Trip) {
         val p = Past(t, Fuel.rate(c))
         val before = all(c)
-        try {
-            // Starting with a new line keeps this drive whole even if the power cut off the line before it.
-            FileOutputStream(file(c), true).use { it.write("\n${p.encode()}\n".toByteArray()); it.fd.sync() }
-        } catch (e: Exception) {
-            Journal.add(c, "The last drive could not be saved: ${e.javaClass.simpleName}")
+        val app = c.applicationContext
+        Back.disk.run {
+            try {
+                // Starting with a new line keeps this drive whole even if the power cut off the line before it.
+                FileOutputStream(file(app), true).use { it.write("\n${p.encode()}\n".toByteArray()); it.fd.sync() }
+            } catch (e: Exception) {
+                Journal.add(app, "The last drive could not be saved: ${e.javaClass.simpleName}")
+            }
         }
         keep(before + p)
     }
@@ -64,12 +67,18 @@ object Fuel {
     private fun keep(all: List<Fill>) = all.sortedBy { it.odometer }.also { cache = it; measured = usage(it) }
 
     /** Writes a new file and then swaps it in, so that a power cut leaves either the old log or the new one. */
-    private fun write(c: Context, all: List<Fill>): Boolean = try {
+    private fun write(c: Context, all: List<Fill>): Boolean {
+        val app = c.applicationContext
+        // A slow storage may finish after the screen has gone on. Then the new log counts already.
+        val ok = Back.disk.within(1500, true) { writeNow(app, all) }
+        if (ok) keep(all)
+        return ok
+    }
+
+    private fun writeNow(c: Context, all: List<Fill>): Boolean = try {
         val tmp = File(file(c).path + ".tmp")
         FileOutputStream(tmp).use { it.write(all.joinToString("") { f -> f.encode() + "\n" }.toByteArray()); it.fd.sync() }
-        val ok = tmp.renameTo(file(c))
-        if (ok) keep(all)
-        ok
+        tmp.renameTo(file(c))
     } catch (_: Exception) {
         false
     }

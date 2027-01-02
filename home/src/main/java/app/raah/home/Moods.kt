@@ -11,23 +11,33 @@ import kotlin.math.sqrt
 /** Remembers how a song feels. The owner's choice always wins; Raah's own guess is kept apart. */
 object Moods {
     private const val MOST = 600
+    /** Choices of this drive, which count before they are on the storage. */
+    private val fresh = java.util.concurrent.ConcurrentHashMap<String, String>()
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("moods", Context.MODE_PRIVATE)
     private fun key(title: String, artist: String?) = "${title.trim().lowercase()}|${artist.orEmpty().trim().lowercase()}"
 
     data class Known(val mood: Mood, val chosen: Boolean)
 
     fun of(c: Context, title: String?, artist: String?): Known? {
-        val v = prefs(c).getString(key(title ?: return null, artist), null) ?: return null
+        val k = key(title ?: return null, artist)
+        val v = fresh[k] ?: prefs(c).getString(k, null) ?: return null
         return Known(if (v.startsWith("e")) Mood.ENERGETIC else Mood.CALM, v.endsWith("!"))
     }
 
     fun save(c: Context, title: String, artist: String?, mood: Mood, chosen: Boolean) {
         if (!chosen && of(c, title, artist)?.chosen == true) return
+        val value = (if (mood == Mood.ENERGETIC) "e" else "c") + if (chosen) "!" else ""
+        fresh[key(title, artist)] = value
+        val app = c.applicationContext
+        Back.disk.run { write(app, key(title, artist), value) }
+    }
+
+    private fun write(c: Context, key: String, value: String) {
         val p = prefs(c)
         val e = p.edit()
         // Old songs make room. Which ones go is not important: a tap sets them again.
         if (p.all.size >= MOST) p.all.keys.take(MOST / 4).forEach { e.remove(it) }
-        e.putString(key(title, artist), (if (mood == Mood.ENERGETIC) "e" else "c") + if (chosen) "!" else "").commit()
+        e.putString(key, value).commit()
     }
 }
 

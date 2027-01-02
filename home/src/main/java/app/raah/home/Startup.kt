@@ -124,6 +124,8 @@ object Guard {
             try {
                 val at = error.stackTrace.firstOrNull { it.className.startsWith("app.raah") }
                 stepAside(c, "${error.javaClass.simpleName} at ${at?.fileName}:${at?.lineNumber}")
+                // Raah ends here, so what was just noted must reach the storage first.
+                if (Thread.currentThread().name != "saving") Back.disk.settle(2000)
             } catch (_: Throwable) {
                 // Nothing here may stop Android from closing the app normally.
             }
@@ -146,7 +148,8 @@ object Guard {
 
     /** A small file that exists only while the home screen is shown. */
     fun shown(c: Context, on: Boolean) {
-        try { if (on) flag(c).writeText(now(c)) else flag(c).delete() } catch (_: Exception) { }
+        val app = c.applicationContext
+        Back.disk.run { try { if (on) flag(app).writeText(now(app)) else flag(app).delete() } catch (_: Exception) { } }
         Watch.on(c, on)
     }
 
@@ -199,10 +202,13 @@ object Watch {
                 val from = SystemClock.uptimeMillis()
                 if (!answer.await(3, java.util.concurrent.TimeUnit.SECONDS) && mine == turn) {
                     val busy = android.os.Looper.getMainLooper().thread.stackTrace
-                    val at = busy.firstOrNull { it.className.startsWith("app.raah") } ?: busy.firstOrNull()
+                    val at = busy.firstOrNull { it.className.startsWith("app.raah") }
+                    val top = busy.firstOrNull { it.className.startsWith("android") } ?: busy.firstOrNull()
+                    // Noted at once, because Android may close Raah before it answers again.
+                    Journal.add(app, "Raah does not answer, busy at ${at?.fileName}:${at?.lineNumber} ${at?.methodName}, in ${top?.fileName} ${top?.methodName}")
                     answer.await()
                     noted++
-                    Journal.add(app, "Raah did not answer for ${(SystemClock.uptimeMillis() - from) / 1000} s, busy at ${at?.fileName}:${at?.lineNumber} ${at?.methodName}")
+                    Journal.add(app, "Raah answers again after ${(SystemClock.uptimeMillis() - from) / 1000} s")
                 }
                 Thread.sleep(2000)
             }
@@ -216,5 +222,6 @@ class RaahApp : Application() {
         Guard.install(this)
         Guard.lookBack(this)
         Type.load(this)
+        Music.soon(this)
     }
 }

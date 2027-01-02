@@ -42,10 +42,15 @@ object Drive : LocationListener {
     /** True from the key being turned until the new drive is under way: the home screen then shows the last drive. */
     var justStarted = false; private set
 
-    fun allowed(c: Context) = c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    fun allowed(c: Context): Boolean { if (app == null) app = c.applicationContext; return granted.get() }
     private fun lm(c: Context) = c.getSystemService(LocationManager::class.java)
-    fun hasGps(c: Context) = lm(c).allProviders.contains(LocationManager.GPS_PROVIDER)
-    fun isOn(c: Context) = hasGps(c) && lm(c).isProviderEnabled(LocationManager.GPS_PROVIDER)
+    private val gps = Kept(true) { lm(app!!).allProviders.contains(LocationManager.GPS_PROVIDER) }
+    private val on = Kept(true) { lm(app!!).isProviderEnabled(LocationManager.GPS_PROVIDER) }
+    private val granted = Kept(false) { app!!.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED }
+    fun hasGps(c: Context): Boolean { if (app == null) app = c.applicationContext; return gps.get() }
+    fun isOn(c: Context) = hasGps(c) && on.get()
+    /** When the owner comes back from a settings page. */
+    fun askAgain() { gps.forget(); on.forget(); granted.forget() }
 
     fun load(c: Context) {
         app = c.applicationContext
@@ -132,7 +137,7 @@ object Drive : LocationListener {
         if (loaded && trip != saved) { Store.saveTrip(c, trip, curve); saved = trip }
     }
 
-    fun saveSometimes(c: Context) { tell(false); if (SystemClock.elapsedRealtime() - lastSaved > 10_000) save(c) }
+    fun saveSometimes(c: Context) { tell(false); if (SystemClock.elapsedRealtime() - lastSaved > 25_000) save(c) }
 
     private fun age(l: Location) = (SystemClock.elapsedRealtimeNanos() - l.elapsedRealtimeNanos) / 1_000_000
 
@@ -189,10 +194,12 @@ class DriveService : Service() {
         override fun run() {
             Drive.listen(this@DriveService)
             Drive.saveSometimes(this@DriveService)
-            Starter.alive(this@DriveService)
-            handler.postDelayed(this, 15_000)
+            // Whether the screen is on is asked in the background, because the unit's system can take long to answer.
+            Back.ask.run { if (getSystemService(android.os.PowerManager::class.java).isInteractive) handler.post { if (!gone) Starter.alive(this@DriveService) } }
+            handler.postDelayed(this, 30_000)
         }
     }
+    private var gone = false
     private val key = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             when (i.action) {
@@ -248,6 +255,7 @@ class DriveService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
 
     override fun onDestroy() {
+        gone = true
         handler.removeCallbacks(beat)
         Drive.watchers.remove(chime)
         unregisterReceiver(key)
