@@ -214,6 +214,11 @@ adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 3
 key_off_on; wait_front "the welcome also plays over another app" WelcomeActivity 12
 sleep 9; wait_front "then that app is back" com.android.settings 14
 adb shell input keyevent 3; sleep 2
+# Reverse gear during the welcome: another app, in the camera's place, covers it. The sound must still play to its end.
+key_off_on; wait_front "the welcome comes once more" WelcomeActivity 12; adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 8
+expect "the welcome sound goes on behind the camera" "Welcome sound played .*another app in front" "$(journal | tail -4)"
+wait_front "and the camera stays in front" com.android.settings 4
+adb shell input keyevent 3; sleep 2
 tap "All apps"; sleep 1; shot 09-apps; expect "the original home is in All apps" "Original home|Launcher|Quickstep" "$(ui)"
 adb shell input keyevent 3; sleep 2
 

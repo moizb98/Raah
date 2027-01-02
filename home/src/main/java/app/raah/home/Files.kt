@@ -8,6 +8,7 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
+import android.os.SystemClock
 import android.media.ExifInterface
 import android.media.MediaCodec
 import android.media.MediaExtractor
@@ -186,9 +187,10 @@ object Sound {
             val (rate, pcm) = if (first == null) voice!! else if (voice == null) first else mix(first, voice, VOICE_AT)
             Thread.sleep(wait * 1000L)
             // Right after a full start the sound system may not be ready, so try for a few seconds.
+            val h = Hearing(app)
             for (attempt in 1..12) {
                 if (turn != mine) return@thread Journal.add(app, "Welcome sound skipped")
-                if (playOnce(rate, pcm, mine)) return@thread Journal.add(app, "Welcome sound played (try $attempt, music volume ${volume(app)})")
+                if (playOnce(rate, pcm, mine, h)) return@thread Journal.add(app, (if (turn == mine) "Welcome sound played" else "Welcome sound skipped by a touch") + " (try $attempt, music volume ${volume(app)}${h.story()})")
                 Thread.sleep(500)
             }
             Journal.add(app, "Welcome sound failed 12 times")
@@ -202,9 +204,50 @@ object Sound {
         thread(name = "welcome-words") { Voice.sound(app, always = true)?.let { (rate, pcm) -> playOnce(rate, pcm, mine) } }
     }
 
-    private fun playOnce(rate: Int, pcm: ShortArray, mine: Int): Boolean {
+    /** Another app, usually the reverse camera, came in front of the welcome. The sound goes on. */
+    fun covered() { coveredAt = SystemClock.uptimeMillis() }
+    @Volatile private var coveredAt = 0L
+
+    /**
+     * How far the sound has come, and what the unit did to it meanwhile. Units may mute the music or stop all sound when
+     * the reverse camera opens. Raah cannot hear that, so it notes what the unit says.
+     */
+    private class Hearing(c: Context) {
+        private val am = c.getSystemService(AudioManager::class.java)
+        private val began = SystemClock.uptimeMillis()
+        private val events = ArrayList<String>()
+        private var loud = level()
+        private var looked = 0L
+        /** The moment of the sound that was played last, so that a broken sound goes on from there. */
+        var at = 0
+        private var moved = began
+        private var still = false
+
+        private fun level() = if (am.isStreamMute(AudioManager.STREAM_MUSIC)) 0 else am.getStreamVolume(AudioManager.STREAM_MUSIC)
+        private fun note(s: String) { if (events.size < 6) events.add("after ${(SystemClock.uptimeMillis() - began) / 1000} s $s") }
+
+        /** False if the sound has stood still for so long that it makes no sense to go on. */
+        fun look(head: Int): Boolean {
+            val now = SystemClock.uptimeMillis()
+            if (head != at) { if (still) { still = false; note("the sound went on") }; at = head; moved = now }
+            else if (now - moved > 1000 && !still) { still = true; note("the unit held the sound") }
+            if (now - looked > 300) {
+                looked = now
+                val l = level()
+                if (l != loud) { note(if (l == 0) "the unit muted the music" else "the unit set the volume from $loud to $l"); loud = l }
+            }
+            return now - moved < 30_000
+        }
+
+        fun broken() { note("the sound broke off"); moved = SystemClock.uptimeMillis() }
+        fun story() = (if (coveredAt >= began) listOf("another app in front after ${(coveredAt - began) / 1000} s") else emptyList()).plus(events).joinToString("") { ", $it" }
+    }
+
+    /** Plays from where [h] has come to. False if the sound system failed and it makes sense to try again. */
+    private fun playOnce(rate: Int, pcm: ShortArray, mine: Int, h: Hearing? = null): Boolean {
         var t: AudioTrack? = null
         try {
+            val from = h?.at ?: 0
             t = AudioTrack.Builder()
                 .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
                 .setAudioFormat(AudioFormat.Builder().setSampleRate(rate).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
@@ -212,14 +255,16 @@ object Sound {
                 .setBufferSizeInBytes(maxOf(AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT), rate / 2))
                 .build()
             t.play()
-            var i = 0
+            var i = from
             val began = System.nanoTime()
             while (i < pcm.size && turn == mine) {
                 // Without waiting, so that a sound system that accepts data but never plays it is noticed.
                 val n = t.write(pcm, i, min(rate / 10, pcm.size - i), AudioTrack.WRITE_NON_BLOCKING)
-                if (n < 0) return false
+                if (n < 0) { h?.broken(); return false }
                 i += n
-                if (t.playbackHeadPosition == 0 && System.nanoTime() - began > 2_000_000_000) return false
+                val head = t.playbackHeadPosition
+                if (head == 0 && System.nanoTime() - began > 2_000_000_000) return false
+                if (h != null && !h.look(from + head)) return true
                 if (n == 0) Thread.sleep(20)
             }
             if (turn == mine) { t.stop(); Thread.sleep(400) } else { t.pause(); t.flush() }

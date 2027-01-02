@@ -138,10 +138,10 @@ class WelcomeActivity : Activity(), Choreographer.FrameCallback {
     @Suppress("MissingSuperCall")
     override fun onBackPressed() { Sound.stop(); end() }
 
-    /** Another app, such as the reverse camera, came to the front. Leave without opening anything. */
+    /** Another app, such as the reverse camera, came to the front. Leave without opening anything. The sound plays to its end. */
     override fun onStop() {
         super.onStop()
-        if (!ended) { ended = true; handler.removeCallbacksAndMessages(null); finish() }
+        if (!ended) { Sound.covered(); ended = true; handler.removeCallbacksAndMessages(null); finish() }
     }
 
     companion object {

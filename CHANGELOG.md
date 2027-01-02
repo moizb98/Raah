@@ -1,6 +1,24 @@
-# Changelog
+# Raah: releases log
 
-## Raah closing by itself, and the jerky map
+Newest first. Your version is the number of the download, such as 0.2.55. Every version installs over the one before and keeps your settings. Numbers that are missing here were only test builds.
+
+| Version | Date (Pakistan) | In short | In the car |
+|---|---|---|---|
+| Next | not out yet | Welcome sound goes on behind the reverse camera | |
+| 0.2.55 | 2 Jan 2027 | No more closing by itself, lighter map | No crash so far. Volume ring still does not work |
+| 0.2.49 | 2 Jan 2027 | Volume ring tries four ways | Not reported |
+| 0.2.46 and 0.2.47 (the same app) | 2 Jan 2027 | New home screen: the glass cockpit | Closed by itself, jerky map, the unit restarted once |
+| 0.2.38 | 1 Jan 2027 | Map, drives and fuel, speed chime, Sport, new welcome | Closed by itself, slow to open apps |
+| 0.2.17 | 1 Jan 2027 | Fixes after the first drive | Not reported |
+| 0.2.14 | 1 Jan 2027 | First Raah | Worked fine |
+| 0.1 | 30 Dec 2026 | Raah Test, which checks what the unit can do | Report received |
+
+## Next version
+
+- Welcome: if the reverse camera opens, the sound and the words play to their end. If the unit breaks the sound off, Raah goes on from the same place instead of starting again.
+- The car log says what the unit did to the welcome sound: muted it, held it, changed the volume, or let it play behind another app.
+
+## 0.2.55 - Raah closing by itself, and the jerky map
 
 - The cause: the car log of 2 January shows the unit's storage not answering for 6 seconds, and its system for 25. Raah's screen waited for them. Android closes a home screen that waits longer than 5 seconds, often without a word, and then asks for the home app again.
 - Raah's screen no longer waits. It saves in the background, and asks about music, volume and GPS in the background. A change counts at once, even while the storage is busy. In a power cut the last moments before it can be lost, as before.
@@ -13,14 +31,14 @@
 - New test: a simulated unit whose storage and system stop answering. The version from the car (0.2.47) is closed in it and loses its place as home app. This version goes on.
 - Not proven: why the whole unit restarted. Nothing on a simulated unit repeats that.
 
-## Volume ring on the real unit
+## 0.2.49 - Volume ring on the real unit
 
 - In the car the ring said "Not available". Raah asked the unit for the new volume at once and gave up if it still told the old one. Now it waits for the answer.
 - If the unit does nothing, Raah tries three more ways by itself: the unit's own volume bar, single steps as from a volume button, and the music app's own volume. It keeps the way that works.
 - "Not available" appears only after all four have failed. The next turn tries them again.
 - The car log says which way worked, and the volume before and after. It also notes once which volume moves when the unit's own knob or another app changes it.
 
-## Glass cockpit - the new home screen
+## 0.2.46 and 0.2.47 - Glass cockpit, the new home screen
 
 - A new home screen: a capsule of metal and dark glass with three parts, and metal buttons below it. No road and no car on it any more. The welcome and the dua are unchanged.
 - Left: your speed on a dial, with the mark of your chime and this drive's distance and time.
@@ -36,7 +54,7 @@
 - Split-screen keeps the plain cards.
 - New letters, Saira, free (SIL Open Font License).
 
-## After the first drive with 0.2.38
+## Also new in 0.2.46 - after the first drive with 0.2.38
 
 - The home screen rests. The scenery is one finished picture, drawn without the graphics chip, so other apps get the whole unit. The moving road and the waves with the music come back if you switch Lite mode off in Raah settings > Theme. Lite mode is on at first again.
 - Coming back to Raah shows the same screen at once. Before, it was built again every time, and the list of apps was read again while you waited.
@@ -46,9 +64,7 @@
 - GPS: the speed now says how many satellites it hears while it waits. The car log notes how long GPS took.
 - Voice: if the unit cannot make the welcome's voice, the settings say why and have a button to the unit's speech settings.
 
-The sections down to "Offline map of Pakistan" arrive together in 0.2.38.
-
-## New look - the living road
+## 0.2.38 - New look, the living road
 
 - Home screen: your own Yaris on a motorway with hills. Trees, posts, lane marks and wheels move at the real GPS speed, and rest when the car stands. The light follows the time of day: day, sunset or sunrise, and night.
 - The speed stands large in the sky, inside an open dial with a moving needle and a mark at your chime speed. The trip is painted on a milestone, and the live map and Directions are on a motorway sign.
@@ -64,13 +80,13 @@ The sections down to "Offline map of Pakistan" arrive together in 0.2.38.
 - If the unit cannot keep up with the moving pictures, Raah shows half as many, evenly spaced. The car log says how many a second it managed.
 - New letters, Barlow and Amiri Quran, both free (SIL Open Font License).
 
-## Speed chime and Sport
+## 0.2.38 - Speed chime and Sport
 
 - Speed chime: you set the speed. It sounds once when you go above it, and again only after slowing by 5 km/h. It also works behind other apps.
 - A bell button next to the speed mutes it. It lights up while you are above your speed.
 - Sport screen: tap the speed. Very large GPS speed and timers for 0 to 60, 80 and 100 km/h with best times. For closed roads or tracks only.
 
-## Drives, fuel and service
+## 0.2.38 - Drives, fuel and service
 
 - Tap the trip card for your drives. Just after the car starts, it shows a summary of the last drive.
 - History: every finished drive, with totals for this week, last week, this month and last month.
@@ -79,7 +95,7 @@ The sections down to "Offline map of Pakistan" arrive together in 0.2.38.
 - Service reminders for oil, tyres, air filter and AC filter. You choose the distance.
 - A new drive starts after more than 30 minutes off, instead of 2 hours.
 
-## Offline map of Pakistan
+## 0.2.38 - Offline map of Pakistan
 
 - New map screen, without internet: all of Pakistan's roads and streets, the car's position, direction and speed. Way ahead up or north up.
 - Search for towns, areas, main roads and about 130,000 places. It forgives spelling. Petrol, hospital, food and other groups list the nearest with one tap.
@@ -88,7 +104,7 @@ The sections down to "Offline map of Pakistan" arrive together in 0.2.38.
 - The home screen shows a small live map next to Directions.
 - The app file grows by about 42 MB, because the map is inside it.
 
-## 0.2.15 and later - after the first drive
+## 0.2.17 - after the first drive
 
 - Welcome: still comes when the unit closed Raah while it slept. If the sound system does not start, Raah tries again, and the sound can start 3 or 6 seconds later.
 - Dim at night: Raah darkens its own screens after sunset or with the headlights if the unit has not.
@@ -96,7 +112,7 @@ The sections down to "Offline map of Pakistan" arrive together in 0.2.38.
 - Speed can be matched to the car's speedometer. The home screen then says that it is adjusted.
 - Car log: a page that shows what happened with the key, the brightness and the welcome.
 
-## 0.2 - Phase 1: Raah, the home screen
+## 0.2.14 - Raah, the home screen
 
 - New app, "Raah", separate from Raah Test. It can be installed next to it.
 - Home screen: car, clock, GPS speed, trip, music card, directions card, five app buttons and all apps.
@@ -108,7 +124,7 @@ The sections down to "Offline map of Pakistan" arrive together in 0.2.38.
 - Safety net: after a crash, or three failed starts, Raah stops being the home screen by itself.
 - Raah Test: a wrong Android name is now recognised. The unit shows "16" but runs Android 9.
 
-## 0.1 - Phase 0: Raah Test
+## 0.1 - Raah Test
 
 - Test app with ten cards: device, home app, start-up, music, background music, GPS, sound, speed, app opening, light signal.
 - Report saved as a text file and shown in large pages to photograph.
